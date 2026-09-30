@@ -11,36 +11,47 @@ Instruction::Instruction(const std::string& line,int line_number): AssemblyLine(
 
 Instruction::~Instruction() {}
 
-std::string Instruction::findMnemonic() {
-    std::size_t space_position = raw_line.find_first_of(" \t");
-    if (space_position == std::string::npos){
-        return raw_line;
+static std::string trim(const std::string& str) {
+    std::size_t start = str.find_first_not_of(" \t\r\n");
+    if (start == std::string::npos) {
+        return "";
     }
-    return raw_line.substr(0, space_position);
+    std::size_t end = str.find_last_not_of(" \t\r\n");
+    return str.substr(start, end - start + 1);
+}
+
+std::string Instruction::findMnemonic() {
+    std::string line = trim(raw_line);
+    std::size_t space_position = line.find_first_of(" \t");
+    if (space_position == std::string::npos){
+        return line;
+    }
+    return line.substr(0, space_position);
 }
 
 std::vector<std::string> Instruction::findOperands() {
     std::vector<std::string> args;
-    std::size_t space_position = raw_line.find_first_of(" \t");
+    std::string line = trim(raw_line);
+    std::size_t space_position = line.find_first_of(" \t");
     if (space_position == std::string::npos){
         return args;
     }
 
-    std::string operand_part = raw_line.substr(space_position + 1);
+    std::string operand_part = line.substr(space_position + 1);
     std::size_t start = 0;
-    while (start < operand_part.length()) {
+    while (start <= operand_part.length()) {
         std::size_t comma_position = operand_part.find(',', start);
-        if (comma_position == std::string::npos){
-            std::string operand = operand_part.substr(start);
-            if (!operand.empty()){
-                args.push_back(operand);
-            }
-            break;
+        std::string operand;
+        if (comma_position == std::string::npos) {
+            operand = trim(operand_part.substr(start));
+        } else {
+            operand = trim(operand_part.substr(start, comma_position - start));
         }
-
-        std::string operand = operand_part.substr(start, comma_position - start);
-        if (!operand.empty()){
+        if (!operand.empty()) {
             args.push_back(operand);
+        }
+        if (comma_position == std::string::npos) {
+            break;
         }
         start = comma_position + 1;
     }

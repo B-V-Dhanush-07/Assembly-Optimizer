@@ -21,20 +21,29 @@ BasicBlock* ControlFlowGraph::findBlockByLabel(
     return nullptr;
 }
 
+static void addEdge(BasicBlock* from, BasicBlock* to) {
+    for (BasicBlock* successor : from->getSuccessors()) {
+        if (successor == to) {
+            return;
+        }
+    }
+    from->addSuccessor(to);
+    to->addPredecessor(from);
+}
+
 void ControlFlowGraph::build() {
     for (size_t i = 0; i < blocks.size(); i++) {
         BasicBlock* currentBlock = blocks[i];
 
-        const std::vector<Instruction*>& instructions = currentBlock->getInstructions();
+        const std::vector<Instruction*> instructions = currentBlock->getInstructions();
 
         if (instructions.empty()) {
             continue;
         }
 
-        Instruction* lastInstruction =instructions.back();
+        Instruction* lastInstruction = instructions.back();
 
-        
-         //Return instruction:
+        //Return instruction
         if (lastInstruction->getIsReturn()) {
             continue;
         }
@@ -46,29 +55,27 @@ void ControlFlowGraph::build() {
                 BasicBlock* targetBlock = findBlockByLabel(target);
 
                 if (targetBlock != nullptr) {
-                    currentBlock->addSuccessor(targetBlock);
-                    targetBlock->addPredecessor(currentBlock);
+                    addEdge(currentBlock, targetBlock);
                 }
             }
 
             //Conditional Jumps
             std::string mnemonic = lastInstruction->getMnemonic();
 
-            bool isConditionalBranch = (mnemonic == "beq"  || mnemonic == "bne"  || mnemonic == "blt"  || mnemonic == "bge"  || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "c.beqz" || mnemonic == "c.bnez");
+            bool isConditionalBranch = (mnemonic == "beq"  || mnemonic == "bne"  || mnemonic == "blt"  || mnemonic == "bge"  || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt"  || mnemonic == "ble"  || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "c.beqz" || mnemonic == "c.bnez");
 
-            if (isConditionalBranch && i + 1 < blocks.size()) {
-                BasicBlock* nextBlock = blocks[i + 1];
-                currentBlock->addSuccessor(nextBlock);
-                nextBlock->addPredecessor(currentBlock);
+            // A call comes back to the instruction after it
+            bool isCall = lastInstruction->getIsCall();
+
+            if ((isConditionalBranch || isCall) && i + 1 < blocks.size()) {
+                addEdge(currentBlock, blocks[i + 1]);
             }
             continue;
         }
 
         //Normal instruction:
         if (i + 1 < blocks.size()) {
-            BasicBlock* nextBlock = blocks[i + 1];
-            currentBlock->addSuccessor(nextBlock);
-            nextBlock->addPredecessor(currentBlock);
+            addEdge(currentBlock, blocks[i + 1]);
         }
     }
 }
