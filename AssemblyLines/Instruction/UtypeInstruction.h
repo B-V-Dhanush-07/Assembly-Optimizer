@@ -1,0 +1,23 @@
+#ifndef UTYPEINSTRUCTION_H
+#define UTYPEINSTRUCTION_H
+
+#include "../Instruction.h"
+#include <string>
+
+class UTypeInstruction : public Instruction {
+protected:
+    std::string rd;
+    std::string immediate;
+
+    void parseOperands();
+
+public:
+    UTypeInstruction(const std::string& line,int line_number);
+
+    ~UTypeInstruction() override;
+
+    std::string getRd() const;
+    std::string getImmediate() const;
+};
+
+#endif

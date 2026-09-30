@@ -1,0 +1,478 @@
+#include "Parser.h"
+
+#include "AssemblyLines/Instruction/RtypeInstruction.h"
+#include "AssemblyLines/Instruction/ItypeInstruction.h"
+#include "AssemblyLines/Instruction/StypeInstruction.h"
+#include "AssemblyLines/Instruction/BtypeInstruction.h"
+#include "AssemblyLines/Instruction/UtypeInstruction.h"
+#include "AssemblyLines/Instruction/JtypeInstruction.h"
+
+#include "AssemblyLines/Instruction/AtomictypeInstruction.h"
+#include "AssemblyLines/Instruction/MultiplytypeInstruction.h"
+#include "AssemblyLines/Instruction/FloatingtypeInstruction.h"
+#include "AssemblyLines/Instruction/CompressedtypeInstruction.h"
+#include "AssemblyLines/Instruction/PseudotypeInstruction.h"
+
+#include <fstream>
+#include <sstream>
+#include <algorithm>
+#include <cctype>
+
+Parser::Parser(const std::string& file_path): file_path(file_path) {}
+
+Parser::~Parser() {
+    for (AssemblyLine* line : lines) {
+        delete line;
+    }
+}
+
+static std::string trimLeft(const std::string& str) {
+    std::size_t pos = str.find_first_not_of(" \t");
+    if (pos == std::string::npos) {
+        return "";
+    }
+    return str.substr(pos);
+}
+
+bool Parser::isCommentOrBlank(const std::string& line) {
+    std::string trimmed = trimLeft(line);
+    if (trimmed.empty()) {
+        return true;
+    }
+    if (trimmed[0] == '#') {
+        return true;
+    }
+    return false;
+}
+
+int Parser::findLabelEnd(const std::string& line) {
+    int comment = findInlineComment(line);
+    std::string code;
+
+    if (comment == -1){
+        code = line;
+    }
+    else{
+        code = line.substr(0, comment);
+    }
+
+    code = trimLeft(code);
+    std::size_t colon = code.find(':');
+
+    if (colon == std::string::npos){
+        return -1;
+    }
+
+    std::size_t space = code.find_first_of(" \t");
+    if (space != std::string::npos && colon > space){
+        return -1;
+    }
+    return static_cast<int>(colon);
+}
+
+bool Parser::isDirective(const std::string& line) {
+    std::string trimmed = trimLeft(line);
+    if (trimmed.empty()) {
+        return false;
+    }
+    return (trimmed[0] == '.');
+}
+
+int Parser::findInlineComment(const std::string& line) {
+    std::size_t pos = line.find('#');
+    if (pos == std::string::npos){
+            return -1;
+    }
+
+    return static_cast<int>(pos);
+}
+
+static std::string getMnemonic(const std::string& line) {
+    std::string trimmed = trimLeft(line);
+    std::size_t space = trimmed.find_first_of(" \t");
+
+    if (space == std::string::npos) {
+        return trimmed;
+    }
+
+    return trimmed.substr(0, space);
+}
+
+Instruction* Parser::createInstruction(const std::string& line,int line_number) {
+
+    std::string mnemonic = getMnemonic(line);
+
+    // R-type instructions
+    if (mnemonic == "add" || mnemonic == "sub" || mnemonic == "xor" || mnemonic == "or" || mnemonic == "and" || mnemonic == "sll" || mnemonic == "srl" || mnemonic == "sra" || mnemonic == "slt" || mnemonic == "sltu") {
+        return new RTypeInstruction(line,line_number);
+    }
+
+    // I-type instructions
+    if (mnemonic == "addi" || mnemonic == "xori" || mnemonic == "ori" || mnemonic == "andi" || mnemonic == "slli" || mnemonic == "srli" || mnemonic == "srai" || mnemonic == "slti" || mnemonic == "sltiu" || mnemonic == "lb" || mnemonic == "lh" || mnemonic == "lw" || mnemonic == "lbu" || mnemonic == "lhu" || mnemonic == "jalr" || mnemonic == "ecall" || mnemonic == "ebreak") {
+        return new ITypeInstruction(line,line_number);
+    }
+
+    // S-type instructions
+    if (mnemonic == "sb" || mnemonic == "sh" || mnemonic == "sw") {
+        return new STypeInstruction(line,line_number);
+    }
+
+    // B-type instructions
+    if (mnemonic == "beq" || mnemonic == "bne" || mnemonic == "blt" || mnemonic == "bge" || mnemonic == "bltu" || mnemonic == "bgeu") {
+        return new BTypeInstruction(line,line_number);
+    }
+
+    // U-type instructions
+    if (mnemonic == "lui" || mnemonic == "auipc") {
+        return new UTypeInstruction(line,line_number);
+    }
+
+    // J-type instructions
+    if (mnemonic == "jal") {
+        return new JTypeInstruction(line,line_number);
+    }
+
+    // Atomic instructions
+    if (mnemonic == "lr.w" || mnemonic == "sc.w" || mnemonic == "amoswap.w" || mnemonic == "amoadd.w" || mnemonic == "amoand.w" || mnemonic == "amoor.w" || mnemonic == "amoxor.w" || mnemonic == "amomax.w" || mnemonic == "amomin.w") {
+        return new AtomicInstruction(line,line_number);
+    }
+
+    // Multiply / divide
+    if (mnemonic == "mul" || mnemonic == "mulh" || mnemonic == "mulsu" || mnemonic == "mulu" || mnemonic == "div" || mnemonic == "divu" || mnemonic == "rem" || mnemonic == "remu") {
+        return new MultiplyInstruction(line,line_number);
+    }
+
+    // Compressed instructions
+    if (mnemonic.substr(0, 2) == "c.") {
+        return new CompressedInstruction(line,line_number);
+    }
+
+    // Pseudo instructions
+    if (mnemonic == "nop" || mnemonic == "li" || mnemonic == "mv" || mnemonic == "not" || mnemonic == "neg" || mnemonic == "negw" || mnemonic == "sext.w" || mnemonic == "seqz" || mnemonic == "snez" || mnemonic == "sltz" || mnemonic == "sgtz" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt" || mnemonic == "ble" || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "j" || mnemonic == "jr" || mnemonic == "ret" || mnemonic == "call" || mnemonic == "tail" || mnemonic == "la") {
+        return new PseudoInstruction(line,line_number);
+    }
+
+    // Unknown instruction
+    return new Instruction(line,line_number);
+}
+
+void Parser::parse() {
+
+    std::ifstream file(file_path);
+
+    if (!file.is_open()) {
+        throw std::runtime_error("Could not open assembly file: " + file_path);
+    }
+
+    std::string line;
+    int lineNumber = 1;
+
+    while (std::getline(file, line)) {
+        line = trimLeft(line);
+        // Full-line comment or blank
+        if (isCommentOrBlank(line)) {
+            lines.push_back(new Comment(line,lineNumber));
+            continue;
+        }
+
+        int inlineComment = findInlineComment(line);
+
+        // Label
+        int labelEnd = findLabelEnd(line);
+        if (labelEnd != -1) {
+            // 1. Label
+            std::string labelPart = line.substr(0, labelEnd + 1);
+            
+            lines.push_back(new Label(labelPart, lineNumber));
+
+            // 2. Remaining part
+            std::string remaining = line.substr(labelEnd + 1);
+            remaining = trimLeft(remaining);
+
+            // 3. Check for comment
+            int inlineComment = findInlineComment(remaining);
+
+            if (remaining.empty()) {
+                continue;
+            }
+
+            // 4. Remaining is instruction/directive + comment
+            if (inlineComment != -1) {
+
+                std::string codePart = remaining.substr(0, inlineComment);
+                std::string commentPart = remaining.substr(inlineComment);
+                codePart = trimLeft(codePart);
+
+                // If something exists before '#'
+                if (!codePart.empty()) {
+                    if (isDirective(codePart)) {
+                        lines.push_back(new Directive(codePart, lineNumber));
+                    }
+                    else {
+                        Instruction* instruction = createInstruction(codePart, lineNumber);
+                        setControlFlowInfo(instruction);
+                        lines.push_back(instruction);
+                    }
+                }
+
+                // Add comment
+                lines.push_back(new Comment(commentPart, lineNumber));
+            }
+
+            // 5. Remaining is only instruction/directive
+            else {
+                if (isDirective(remaining)) {
+                    lines.push_back(new Directive(remaining, lineNumber));
+                }
+                else{
+                    Instruction* instruction = createInstruction(remaining, lineNumber);
+                    setControlFlowInfo(instruction);
+                    lines.push_back(instruction);
+                }
+            }
+            continue;
+        }
+
+        // Directive
+        if (isDirective(line)) {
+            if (inlineComment == -1) {
+                lines.push_back(new Directive(line,lineNumber));
+            }
+            else {
+                lines.push_back(new Directive(line.substr(0, inlineComment),lineNumber));
+                lines.push_back(new Comment(line.substr(inlineComment),lineNumber));
+            }
+            continue;
+        }
+
+        // Instruction
+        if (inlineComment == -1) {
+            Instruction* instruction = createInstruction(line,lineNumber);
+            setControlFlowInfo(instruction);
+            lines.push_back(instruction);
+
+        }
+        else {
+            // Instruction before #
+            std::string instructionPart = line.substr(0, inlineComment);
+
+            // Comment starting from #
+            std::string commentPart = line.substr(inlineComment);
+
+            Instruction* instruction = createInstruction(instructionPart,lineNumber);
+            setControlFlowInfo(instruction);
+
+            lines.push_back(instruction);
+            lines.push_back(new Comment(commentPart,lineNumber));
+        }
+    }
+    file.close();
+}
+
+void Parser::setControlFlowInfo(Instruction* instruction) {
+
+    std::string mnemonic = instruction->getMnemonic();
+    std::vector<std::string> operands = instruction->getOperands();
+
+    // B-TYPE (target is 3rd operand)
+    if (mnemonic == "beq" || mnemonic == "bne" || mnemonic == "blt" || mnemonic == "bge" || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "bgt" || mnemonic == "ble" || mnemonic == "bgtu" || mnemonic == "bleu") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 3) {
+            instruction->setJumpTarget(operands[2]);
+        }
+        return;
+    }
+
+    // Pseudo branches with zero (target is 2nd operand)
+    if (mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 2) {
+            instruction->setJumpTarget(operands[1]);
+        }
+        return;
+    }
+
+    // JAL
+    if (mnemonic == "jal") {
+        instruction->setIsJump(true);
+
+        // jal rd, label
+        if (operands.size() >= 2) {
+            instruction->setJumpTarget(operands[1]);
+
+            if (operands[0] == "x1" || operands[0] == "ra") {
+                instruction->setIsCall(true);
+            }
+        }
+        // jal label (rd defaults to ra)
+        else if (operands.size() == 1) {
+            instruction->setJumpTarget(operands[0]);
+            instruction->setIsCall(true);
+        }
+        return;
+    }
+
+    // JALR
+    if (mnemonic == "jalr") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 1) {
+            if (operands[0] == "x1" || operands[0] == "ra") {
+                instruction->setIsCall(true);
+            }
+        }
+
+        // Return
+        if (operands.size() >= 2) {
+            if ((operands[0] == "x0" || operands[0] == "zero") && (operands[1] == "x1" || operands[1] == "ra")) {
+                instruction->setIsReturn(true);
+            }
+        }
+        return;
+    }
+
+    // j
+    if (mnemonic == "j") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 1) {
+            instruction->setJumpTarget(operands[0]);
+        }
+        return;
+    }
+
+    // jr 
+    if (mnemonic == "jr") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 1 && (operands[0] == "x1" || operands[0] == "ra")) {
+            instruction->setIsReturn(true);
+        }
+        return;
+    }
+
+    // ret
+    if (mnemonic == "ret") {
+        instruction->setIsJump(true);
+        instruction->setIsReturn(true);
+        return;
+    }
+
+    // call
+    if (mnemonic == "call") {
+        instruction->setIsJump(true);
+        instruction->setIsCall(true);
+
+        if (operands.size() >= 1) {
+            instruction->setJumpTarget(operands[0]);
+        }
+        return;
+    }
+
+    // tail label
+    if (mnemonic == "tail") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 1) {
+            instruction->setJumpTarget(operands[0]);
+        }
+        return;
+    }
+
+    // COMPRESSED JUMPS / BRANCHES
+    if (mnemonic == "c.j") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 1) {
+            instruction->setJumpTarget(operands[0]);
+        }
+        return;
+    }
+
+    if (mnemonic == "c.jal") {
+        instruction->setIsJump(true);
+        instruction->setIsCall(true);
+
+        if (operands.size() >= 1) {
+            instruction->setJumpTarget(operands[0]);
+        }
+        return;
+    }
+
+    if (mnemonic == "c.jr") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 1 && (operands[0] == "x1" || operands[0] == "ra")) {
+            instruction->setIsReturn(true);
+        }
+        return;
+    }
+
+    if (mnemonic == "c.jalr") {
+        instruction->setIsJump(true);
+        instruction->setIsCall(true);
+        return;
+    }
+
+    if (mnemonic == "c.beqz" || mnemonic == "c.bnez") {
+        instruction->setIsJump(true);
+
+        if (operands.size() >= 2) {
+            instruction->setJumpTarget(operands[1]);
+        }
+        return;
+    }
+}
+std::vector<AssemblyLine*> Parser::getLines() const {
+    return lines;
+}
+
+std::vector<Instruction*> Parser::getInstructions() const {
+    std::vector<Instruction*> result;
+
+    for (AssemblyLine* line : lines) {
+        Instruction* instruction = dynamic_cast<Instruction*>(line);
+        if (instruction != nullptr) {
+            result.push_back(instruction);
+        }
+    }
+    return result;
+}
+
+std::vector<Label*> Parser::getLabels() const {
+    std::vector<Label*> result;
+
+    for (AssemblyLine* line : lines) {
+        Label* label = dynamic_cast<Label*>(line);
+        if (label != nullptr) {
+            result.push_back(label);
+        }
+    }
+    return result;
+}
+
+std::vector<Directive*> Parser::getDirectives() const {
+    std::vector<Directive*> result;
+
+    for (AssemblyLine* line : lines) {
+        Directive* directive = dynamic_cast<Directive*>(line);
+        if (directive != nullptr) {
+            result.push_back(directive);
+        }
+    }
+    return result;
+}
+
+std::vector<Comment*> Parser::getComments() const {
+    std::vector<Comment*> result;
+
+    for (AssemblyLine* line : lines) {
+        Comment* comment = dynamic_cast<Comment*>(line);
+        if (comment != nullptr) {
+            result.push_back(comment);
+        }
+    }
+    return result;
+}

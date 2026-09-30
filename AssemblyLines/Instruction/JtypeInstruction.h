@@ -1,0 +1,23 @@
+#ifndef JTYPEINSTRUCTION_H
+#define JTYPEINSTRUCTION_H
+
+#include "../Instruction.h"
+#include <string>
+
+class JTypeInstruction : public Instruction {
+protected:
+    std::string rd;
+    std::string target_label;
+
+    void parseOperands();
+
+public:
+    JTypeInstruction(const std::string& line,int line_number);
+
+    ~JTypeInstruction() override;
+
+    std::string getRd() const;
+    std::string getTargetLabel() const;
+};
+
+#endif

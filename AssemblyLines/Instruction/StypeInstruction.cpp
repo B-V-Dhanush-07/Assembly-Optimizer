@@ -1,0 +1,36 @@
+#include "StypeInstruction.h"
+
+STypeInstruction::STypeInstruction(const std::string& line,int line_number): Instruction(line,line_number){
+    parseOperands();
+}
+
+STypeInstruction::~STypeInstruction() {}
+
+void STypeInstruction::parseOperands() {
+    if (operands.size() >= 2) {
+        rs2 = operands[0];
+        std::string memory_operand = operands[1];
+        std::size_t open_position = memory_operand.find('(');
+        std::size_t close_position = memory_operand.find(')');
+        if (open_position != std::string::npos &&
+            close_position != std::string::npos) {
+            immediate = memory_operand.substr(0, open_position);
+            rs1 = memory_operand.substr(
+                open_position + 1,
+                close_position - open_position - 1
+            );
+        }
+    }
+}
+
+std::string STypeInstruction::getRs1() const {
+    return rs1;
+}
+
+std::string STypeInstruction::getRs2() const {
+    return rs2;
+}
+
+std::string STypeInstruction::getImmediate() const {
+    return immediate;
+}

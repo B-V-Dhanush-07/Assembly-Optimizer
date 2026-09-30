@@ -1,0 +1,38 @@
+#include "ItypeInstruction.h"
+
+ITypeInstruction::ITypeInstruction(const std::string& line,int line_number): Instruction(line,line_number){
+    parseOperands();
+}
+
+ITypeInstruction::~ITypeInstruction() {}
+
+void ITypeInstruction::parseOperands() {
+    if (operands.size() >= 3) {
+        rd = operands[0];
+        rs1 = operands[1];
+        immediate = operands[2];
+    }
+    else if (operands.size() >= 2) {
+        rd = operands[0];
+        std::string memory_operand = operands[1];
+        std::size_t open_position = memory_operand.find('(');
+        std::size_t close_position = memory_operand.find(')');
+
+        if (open_position != std::string::npos && close_position != std::string::npos){
+            immediate = memory_operand.substr(0, open_position);
+            rs1 = memory_operand.substr(open_position + 1,close_position - open_position - 1);
+        }
+    }
+}
+
+std::string ITypeInstruction::getRd() const {
+    return rd;
+}
+
+std::string ITypeInstruction::getRs1() const {
+    return rs1;
+}
+
+std::string ITypeInstruction::getImmediate() const {
+    return immediate;
+}

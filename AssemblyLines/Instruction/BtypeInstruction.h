@@ -1,0 +1,25 @@
+#ifndef BTYPEINSTRUCTION_H
+#define BTYPEINSTRUCTION_H
+
+#include "../Instruction.h"
+#include <string>
+
+class BTypeInstruction : public Instruction {
+protected:
+    std::string rs1;
+    std::string rs2;
+    std::string target_label;
+
+    void parseOperands();
+
+public:
+    BTypeInstruction(const std::string& line,int line_number);
+
+    ~BTypeInstruction() override;
+
+    std::string getRs1() const;
+    std::string getRs2() const;
+    std::string getTargetLabel() const;
+};
+
+#endif

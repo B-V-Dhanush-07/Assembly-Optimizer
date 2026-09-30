@@ -1,0 +1,46 @@
+#include "BasicBlock.h"
+
+BasicBlock::BasicBlock(int id, Instruction* leader) {
+    this->id = id;
+    this->leader = leader;
+}
+
+int BasicBlock::getId() const {
+    return id;
+}
+
+Instruction* BasicBlock::getLeader() const {
+    return leader;
+}
+
+const std::vector<Label*>& BasicBlock::getLabels() const {
+    return labels;
+}
+
+std::vector<Instruction*> BasicBlock::getInstructions() const {
+    return instructions;
+}
+
+const std::vector<BasicBlock*>& BasicBlock::getSuccessors() const {
+    return successors;
+}
+
+const std::vector<BasicBlock*>& BasicBlock::getPredecessors() const {
+    return predecessors;
+}
+
+void BasicBlock::addLabel(Label* label) {
+    labels.push_back(label);
+}
+
+void BasicBlock::addInstruction(Instruction* instruction) {
+    instructions.push_back(instruction);
+}
+
+void BasicBlock::addSuccessor(BasicBlock* block) {
+    successors.push_back(block);
+}
+
+void BasicBlock::addPredecessor(BasicBlock* block) {
+    predecessors.push_back(block);
+}
