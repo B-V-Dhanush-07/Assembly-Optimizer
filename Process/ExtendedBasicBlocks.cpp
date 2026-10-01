@@ -1,49 +1,21 @@
-#include "ExtendedBasicBlocks.h"
+#include "ExtendedBasicBlock.h"
 
-
-void ExtendedBasicBlocks::Add_Bbs(BasicBlock* r,std::set<BasicBlock*>& Ebb){
-    Ebb.insert(r);
-
-    for (BasicBlock* x : r->getSuccessors()){
-        if (x->getPredecessors().size() == 1 && Ebb.find(x) == Ebb.end()){
-            Add_Bbs(x, Ebb);
-        }
-        else if (EbbRoots.find(x) == EbbRoots.end()){
-            EbbRoots.insert(x);
-        }
+ExtendedBasicBlock::ExtendedBasicBlock(BasicBlock* leader) : leader(leader) {
+    if (leader != nullptr) {
+        blocks.insert(leader);
     }
 }
 
-
-std::set<BasicBlock*> ExtendedBasicBlocks::Build_Ebb(BasicBlock* r){
-    std::set<BasicBlock*> Ebb;
-    Add_Bbs(r, Ebb);
-    return Ebb;
-}
-
-
-void ExtendedBasicBlocks::Build_All_Ebbs(BasicBlock* entry){
-    EbbRoots.clear();
-    EbbRoots.insert(entry);
-
-    AllEbbs.clear();
-
-    while (!EbbRoots.empty()){
-        BasicBlock* x = *EbbRoots.begin();
-        EbbRoots.erase(x);
-
-        if (AllEbbs.find(x) == AllEbbs.end()){
-            AllEbbs[x] = Build_Ebb(x);
-        }
+void ExtendedBasicBlock::addBlock(BasicBlock* block) {
+    if (block != nullptr) {
+        blocks.insert(block);
     }
 }
 
-
-const std::set<BasicBlock*>& ExtendedBasicBlocks::getEbbRoots() const{
-    return EbbRoots;
+BasicBlock* ExtendedBasicBlock::getLeader() const {
+    return leader;
 }
 
-
-const std::map<BasicBlock*,std::set<BasicBlock*>>& ExtendedBasicBlocks::getAllEbbs() const{
-    return AllEbbs;
+const std::set<BasicBlock*>& ExtendedBasicBlock::getBlocks() const {
+    return blocks;
 }

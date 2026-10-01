@@ -1,14 +1,45 @@
 #include <iostream>
 #include <vector>
+#include <set>
+#include <string>
 
 #include "Parser.h"
 #include "BasicBlockBuilder.h"
 #include "ControlFlowGraph.h"
-#include "ExtendedBasicBlocks.h"
+#include "ExtendedBasicBlock.h"
+#include "ExtendedBasicBlockBuilder.h"
+#include "DepthFirstSearch.h"
+
 #include "AssemblyLines/Instruction.h"
 #include "AssemblyLines/Label.h"
 
 using namespace std;
+
+
+// ============================================================
+// Helper function to print traversal order
+// ============================================================
+
+void printOrder(
+    const string& name,
+    const vector<BasicBlock*>& order)
+{
+    cout << name << ": ";
+
+    for (BasicBlock* block : order)
+    {
+        cout << "B"
+             << block->getId()
+             << " ";
+    }
+
+    cout << "\n";
+}
+
+
+// ============================================================
+// MAIN
+// ============================================================
 
 int main()
 {
@@ -21,26 +52,12 @@ int main()
     // ============================================================
 
     Parser parser(filePath);
+
     parser.parse();
 
     cout << "Total lines: "
          << parser.getLines().size()
-         << "\n\n";
-
-
-    // Print instructions
-    for (AssemblyLine* line : parser.getLines())
-    {
-        Instruction* instruction =
-            dynamic_cast<Instruction*>(line);
-
-        if (instruction != nullptr)
-        {
-            cout << "Instruction: "
-                 << instruction->getMnemonic()
-                 << '\n';
-        }
-    }
+         << "\n";
 
 
     // ============================================================
@@ -51,19 +68,32 @@ int main()
 
     builder.build();
 
-    cout << "\n";
-    cout << "Leaders:\n";
-
-    for (auto leader : builder.getLeaders())
-    {
-        cout << "LEADER FOUND: "
-             << leader->getMnemonic()
-             << "\n";
-    }
-
-
     vector<BasicBlock*> blocks =
         builder.getBlocks();
+
+
+    cout << "\n";
+    cout << "========================================\n";
+    cout << "             BASIC BLOCKS\n";
+    cout << "========================================\n";
+
+    for (BasicBlock* block : blocks)
+    {
+        cout << "\nB"
+             << block->getId()
+             << "\n";
+
+        cout << "Instructions: ";
+
+        for (Instruction* instruction :
+             block->getInstructions())
+        {
+            cout << instruction->getMnemonic()
+                 << " ";
+        }
+
+        cout << "\n";
+    }
 
 
     // ============================================================
@@ -76,100 +106,39 @@ int main()
 
 
     // ============================================================
-    // 4. Print Basic Blocks and CFG
+    // 4. Print CFG
     // ============================================================
 
     cout << "\n";
     cout << "========================================\n";
-    cout << "          BASIC BLOCKS / CFG\n";
+    cout << "                CFG\n";
     cout << "========================================\n";
 
     for (BasicBlock* block : cfg.getBlocks())
     {
-        cout << "\n";
-        cout << "========================\n";
-
-        cout << "Basic Block: "
+        cout << "\nB"
              << block->getId()
              << "\n";
 
-
-        // --------------------------------------------------------
-        // Labels
-        // --------------------------------------------------------
-
-        cout << "Labels:\n";
-
-        for (Label* label : block->getLabels())
-        {
-            cout << "  "
-                 << label->getName()
-                 << "\n";
-        }
-
-
-        // --------------------------------------------------------
-        // Instructions
-        // --------------------------------------------------------
-
-        cout << "Instructions:\n";
-
-        for (Instruction* instruction :
-             block->getInstructions())
-        {
-            cout << "  "
-                 << instruction->getMnemonic();
-
-            vector<string> operands =
-                instruction->getOperands();
-
-            if (!operands.empty())
-            {
-                cout << " ";
-
-                for (size_t i = 0;
-                     i < operands.size();
-                     i++)
-                {
-                    cout << operands[i];
-
-                    if (i + 1 < operands.size())
-                    {
-                        cout << ", ";
-                    }
-                }
-            }
-
-            cout << "\n";
-        }
-
-
-        // --------------------------------------------------------
-        // Successors
-        // --------------------------------------------------------
-
-        cout << "Successors: ";
+        cout << "  Successors: ";
 
         for (BasicBlock* successor :
              block->getSuccessors())
         {
-            cout << successor->getId()
+            cout << "B"
+                 << successor->getId()
                  << " ";
         }
 
         cout << "\n";
 
-
-        // --------------------------------------------------------
-        // Predecessors
-        // --------------------------------------------------------
-
-        cout << "Predecessors: ";
+        cout << "  Predecessors: ";
 
         for (BasicBlock* predecessor :
              block->getPredecessors())
         {
-            cout << predecessor->getId()
+            cout << "B"
+                 << predecessor->getId()
                  << " ";
         }
 
@@ -178,56 +147,88 @@ int main()
 
 
     // ============================================================
-    // 5. Build Extended Basic Blocks
+    // 5. DFS OVER CFG
     // ============================================================
 
-    ExtendedBasicBlocks ebbs;
+    DepthFirstSearch dfsCFG;
+
+    dfsCFG.runOverCFG(cfg);
 
 
-    // Assuming the first basic block is the entry block
-    BasicBlock* entry =
-        cfg.getBlocks().front();
+    cout << "\n";
+    cout << "========================================\n";
+    cout << "          DFS OVER CFG\n";
+    cout << "========================================\n";
+
+    printOrder(
+        "Preorder",
+        dfsCFG.getPreorder()
+    );
+
+    printOrder(
+        "Postorder",
+        dfsCFG.getPostorder()
+    );
+
+    printOrder(
+        "Reverse Postorder",
+        dfsCFG.getReversePostorder()
+    );
 
 
-    ebbs.Build_All_Ebbs(entry);
+    // ------------------------------------------------------------
+    // Pre/Post numbers
+    // ------------------------------------------------------------
+
+    cout << "\nPre/Post numbers:\n";
+
+    for (BasicBlock* block : cfg.getBlocks())
+    {
+        cout << "B"
+             << block->getId()
+             << " : pre = "
+             << dfsCFG.getPre(block)
+             << ", post = "
+             << dfsCFG.getPost(block)
+             << "\n";
+    }
 
 
     // ============================================================
-    // 6. Print Extended Basic Blocks
+    // 6. Build Extended Basic Blocks
     // ============================================================
 
-    cout << "\n\n";
+    ExtendedBasicBlockBuilder ebbBuilder;
+
+    ebbBuilder.build(cfg);
+
+
+    // ============================================================
+    // 7. Print Extended Basic Blocks
+    // ============================================================
+
+    cout << "\n";
     cout << "========================================\n";
     cout << "       EXTENDED BASIC BLOCKS\n";
     cout << "========================================\n";
 
-
     int ebbNumber = 0;
 
-    for (const auto& ebb : ebbs.getAllEbbs())
+    for (const ExtendedBasicBlock& ebb :
+         ebbBuilder.getEBBs())
     {
-        BasicBlock* root = ebb.first;
-
-        const set<BasicBlock*>& blocksInEbb =
-            ebb.second;
-
-
-        cout << "\n";
-        cout << "EBB "
+        cout << "\nEBB "
              << ebbNumber++
              << "\n";
 
-
-        // Root
         cout << "Root: B"
-             << root->getId()
+             << ebb.getLeader()->getId()
              << "\n";
 
-
-        // Blocks
         cout << "Blocks: ";
 
-        for (BasicBlock* block : blocksInEbb)
+        for (BasicBlock* block :
+             ebb.getBlocks())
         {
             cout << "B"
                  << block->getId()
@@ -238,9 +239,101 @@ int main()
     }
 
 
+    // ============================================================
+    // 8. DFS OVER EACH EBB
+    // ============================================================
+
     cout << "\n";
     cout << "========================================\n";
+    cout << "          DFS OVER EACH EBB\n";
+    cout << "========================================\n";
 
+    ebbNumber = 0;
+
+    for (const ExtendedBasicBlock& ebb :
+         ebbBuilder.getEBBs())
+    {
+        cout << "\n";
+        cout << "----------------------------------------\n";
+
+        cout << "EBB "
+             << ebbNumber++
+             << "\n";
+
+        cout << "Root: B"
+             << ebb.getLeader()->getId()
+             << "\n";
+
+        cout << "Blocks: ";
+
+        for (BasicBlock* block :
+             ebb.getBlocks())
+        {
+            cout << "B"
+                 << block->getId()
+                 << " ";
+        }
+
+        cout << "\n";
+
+
+        // --------------------------------------------------------
+        // Run DFS directly on this EBB
+        // --------------------------------------------------------
+
+        DepthFirstSearch dfsEBB;
+
+        dfsEBB.runOverEBB(ebb);
+
+
+        // --------------------------------------------------------
+        // Print traversal orders
+        // --------------------------------------------------------
+
+        printOrder(
+            "Preorder",
+            dfsEBB.getPreorder()
+        );
+
+        printOrder(
+            "Postorder",
+            dfsEBB.getPostorder()
+        );
+
+        printOrder(
+            "Reverse Postorder",
+            dfsEBB.getReversePostorder()
+        );
+
+
+        // --------------------------------------------------------
+        // Print pre/post numbers
+        // --------------------------------------------------------
+
+        cout << "Pre/Post numbers:\n";
+
+        for (BasicBlock* block :
+             ebb.getBlocks())
+        {
+            cout << "B"
+                 << block->getId()
+                 << " : pre = "
+                 << dfsEBB.getPre(block)
+                 << ", post = "
+                 << dfsEBB.getPost(block)
+                 << "\n";
+        }
+    }
+
+
+    // ============================================================
+    // DONE
+    // ============================================================
+
+    cout << "\n";
+    cout << "========================================\n";
+    cout << "                 DONE\n";
+    cout << "========================================\n";
 
     return 0;
 }
