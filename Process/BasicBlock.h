@@ -36,6 +36,9 @@ public:
 
     void addSuccessor(BasicBlock* block);
     void addPredecessor(BasicBlock* block);
+
+    void removeSuccessor(BasicBlock* block);
+    void removePredecessor(BasicBlock* block);
 };
 
 #endif

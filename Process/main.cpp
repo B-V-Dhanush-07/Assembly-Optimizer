@@ -9,6 +9,8 @@
 #include "ExtendedBasicBlock.h"
 #include "ExtendedBasicBlockBuilder.h"
 #include "DepthFirstSearch.h"
+#include "DominanceBuilder.h"
+#include "Elim_Unreach_Code.h"
 
 #include "AssemblyLines/Instruction.h"
 #include "AssemblyLines/Label.h"
@@ -325,6 +327,201 @@ int main()
         }
     }
 
+    // ============================================================
+// 4. Dominance Computation
+// ============================================================
+
+DominanceBuilder dominanceBuilder(cfg);
+
+dominanceBuilder.build();
+
+const vector<Dominance*>& dominances = dominanceBuilder.getDominances();
+
+
+cout << "\n";
+cout << "========================================\n";
+cout << "          DOMINANCE INFORMATION\n";
+cout << "========================================\n";
+
+for (Dominance* dominance : dominances)
+{
+    BasicBlock* block =
+        dominance->getBlock();
+
+    cout << "\nB"
+         << block->getId()
+         << "\n";
+
+    // --------------------------------------------------------
+    // Dominators
+    // --------------------------------------------------------
+
+    cout << "  Dominators: ";
+
+    for (BasicBlock* dominator :
+         dominance->getDominators())
+    {
+        cout << "B"
+             << dominator->getId()
+             << " ";
+    }
+
+    cout << "\n";
+
+
+    // --------------------------------------------------------
+    // Immediate Dominator
+    // --------------------------------------------------------
+
+    cout << "  IDOM: ";
+
+    BasicBlock* idom =
+        dominance->getIdom();
+
+    if (idom == nullptr)
+    {
+        cout << "NONE";
+    }
+    else
+    {
+        cout << "B"
+             << idom->getId();
+    }
+
+    cout << "\n";
+}
+
+
+// ============================================================
+// 9. Unreachable Code Elimination
+// ============================================================
+
+cout << "\n";
+cout << "========================================\n";
+cout << "       UNREACHABLE CODE ELIMINATION\n";
+cout << "========================================\n";
+
+Elim_Unreach_Code unreachableCode(cfg);
+
+unreachableCode.run();
+
+// ============================================================
+// 10. DFS OVER UPDATED CFG
+// ============================================================
+
+DepthFirstSearch dfsCFGAfter;
+
+dfsCFGAfter.runOverCFG(cfg);
+
+cout << "\n";
+cout << "========================================\n";
+cout << "       DFS OVER UPDATED CFG\n";
+cout << "========================================\n";
+
+printOrder("Preorder", dfsCFGAfter.getPreorder());
+printOrder("Postorder", dfsCFGAfter.getPostorder());
+printOrder("Reverse Postorder",
+           dfsCFGAfter.getReversePostorder());
+
+
+// ============================================================
+// 11. REBUILD EXTENDED BASIC BLOCKS
+// ============================================================
+
+ExtendedBasicBlockBuilder ebbBuilderAfter;
+
+ebbBuilderAfter.build(cfg);
+
+// ============================================================
+// 12. DFS OVER UPDATED EBBs
+// ============================================================
+
+cout << "\n";
+cout << "========================================\n";
+cout << "       DFS OVER UPDATED EBBs\n";
+cout << "========================================\n";
+
+int newEbbNumber = 0;
+
+for (const ExtendedBasicBlock& ebb :
+     ebbBuilderAfter.getEBBs())
+{
+    cout << "\nEBB "
+         << newEbbNumber++
+         << "\n";
+
+    cout << "Root: B"
+         << ebb.getLeader()->getId()
+         << "\n";
+
+    DepthFirstSearch dfsEBBAfter;
+
+    dfsEBBAfter.runOverEBB(ebb);
+
+    printOrder("Preorder",
+               dfsEBBAfter.getPreorder());
+
+    printOrder("Postorder",
+               dfsEBBAfter.getPostorder());
+
+    printOrder("Reverse Postorder",
+               dfsEBBAfter.getReversePostorder());
+}
+
+// ============================================================
+// 13. DOMINANCE ON UPDATED CFG
+// ============================================================
+
+DominanceBuilder dominanceBuilderAfter(cfg);
+
+dominanceBuilderAfter.build();
+
+const vector<Dominance*>& dominancesAfter =
+    dominanceBuilderAfter.getDominances();
+
+cout << "\n";
+cout << "========================================\n";
+cout << "    DOMINANCE AFTER UNREACHABLE CODE\n";
+cout << "========================================\n";
+
+for (Dominance* dominance : dominancesAfter)
+{
+    BasicBlock* block =
+        dominance->getBlock();
+
+    cout << "\nB"
+         << block->getId()
+         << "\n";
+
+    cout << "  Dominators: ";
+
+    for (BasicBlock* dominator :
+         dominance->getDominators())
+    {
+        cout << "B"
+             << dominator->getId()
+             << " ";
+    }
+
+    cout << "\n";
+
+    cout << "  IDOM: ";
+
+    BasicBlock* idom =
+        dominance->getIdom();
+
+    if (idom == nullptr)
+    {
+        cout << "NONE";
+    }
+    else
+    {
+        cout << "B"
+             << idom->getId();
+    }
+
+    cout << "\n";
+}
 
     // ============================================================
     // DONE

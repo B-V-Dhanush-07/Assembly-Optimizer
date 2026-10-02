@@ -1,4 +1,5 @@
 #include "BasicBlock.h"
+#include <algorithm>
 
 BasicBlock::BasicBlock(int id, Instruction* leader) {
     this->id = id;
@@ -43,4 +44,26 @@ void BasicBlock::addSuccessor(BasicBlock* block) {
 
 void BasicBlock::addPredecessor(BasicBlock* block) {
     predecessors.push_back(block);
+}
+
+void BasicBlock::removeSuccessor(BasicBlock* block) {
+    if (block == nullptr) {
+        return;
+    }
+
+    auto it = std::find(successors.begin(), successors.end(), block);
+    if (it != successors.end()) {
+        successors.erase(it);
+    }
+}
+
+void BasicBlock::removePredecessor(BasicBlock* block) {
+    if (block == nullptr) {
+        return;
+    }
+
+    auto it = std::find(predecessors.begin(), predecessors.end(), block);
+    if (it != predecessors.end()) {
+        predecessors.erase(it);
+    }
 }

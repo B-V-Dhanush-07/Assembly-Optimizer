@@ -32,6 +32,8 @@ public:
 
     void runOverCFG(ControlFlowGraph& cfg);
 
+    void runReachability(ControlFlowGraph& cfg);
+
     void runOverEBB(const ExtendedBasicBlock& ebb);
 
     const std::vector<BasicBlock*>& getPreorder() const;

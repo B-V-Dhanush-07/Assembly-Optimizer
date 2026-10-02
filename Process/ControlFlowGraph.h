@@ -17,6 +17,8 @@ public:
     void build();
 
     std::vector<BasicBlock*> getBlocks() const;
+
+    void removeBlock(BasicBlock* block);
 };
 
 #endif

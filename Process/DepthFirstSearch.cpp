@@ -61,6 +61,31 @@ void DepthFirstSearch::runOverCFG(ControlFlowGraph& cfg) {
     reversePostorder.assign(postorder.rbegin(),postorder.rend());
 }
 
+void DepthFirstSearch::runReachability(ControlFlowGraph& cfg) {
+
+    visited.clear();
+
+    pre.clear();
+    post.clear();
+
+    preorder.clear();
+    postorder.clear();
+    reversePostorder.clear();
+
+    preCounter = 0;
+    postCounter = 0;
+
+    const std::vector<BasicBlock*>& blocks = cfg.getBlocks();
+
+    if (blocks.empty()) {
+        return;
+    }
+
+    BasicBlock* entry = blocks[0];
+
+    dfs(entry);
+}
+
 void DepthFirstSearch::dfsEBB(BasicBlock* block, const std::set<BasicBlock*>& ebbBlocks) {
 
     if (block == nullptr) {

@@ -1,6 +1,7 @@
 #include "ControlFlowGraph.h"
 #include "AssemblyLines/Instruction.h"
 #include "AssemblyLines/Label.h"
+#include <algorithm>
 
 ControlFlowGraph::ControlFlowGraph(const std::vector<BasicBlock*>& blocks) {
     this->blocks = blocks;
@@ -82,4 +83,28 @@ void ControlFlowGraph::build() {
 
 std::vector<BasicBlock*> ControlFlowGraph::getBlocks() const {
     return blocks;
+}
+
+void ControlFlowGraph::removeBlock(BasicBlock* block) {
+    if (block == nullptr) {
+        return;
+    }
+
+    for (BasicBlock* predecessor : block->getPredecessors()) {
+        if (predecessor != nullptr) {
+            predecessor->removeSuccessor(block);
+        }
+    }
+
+    for (BasicBlock* successor : block->getSuccessors()) {
+        if (successor != nullptr) {
+            successor->removePredecessor(block);
+        }
+    }
+
+    auto it = std::find(blocks.begin(), blocks.end(), block);
+
+    if (it != blocks.end()) {
+        blocks.erase(it);
+    }
 }
