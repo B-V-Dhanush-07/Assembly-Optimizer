@@ -20,6 +20,8 @@ public:
     std::string getRs1() const;
     std::string getRs2() const;
     std::string getTargetLabel() const;
+
+    void printLineInfo() const override;
 };
 
 #endif

@@ -1,4 +1,6 @@
 #include "Instruction.h"
+#include <iostream>
+#include <iomanip>
 
 Instruction::Instruction(const std::string& line,int line_number): AssemblyLine(line,line_number){
     mnemonic = findMnemonic();
@@ -112,4 +114,12 @@ void Instruction::addParent(Instruction* instruction) {
 
 void Instruction::addChild(Instruction* instruction) {
     children.push_back(instruction);
+}
+
+void Instruction::printLineInfo() const {
+    std::cout << std::left << std::setw(26) << "Instruction"
+              << ": LineNumber-"
+              << std::left << std::setw(8) << line_number
+              << "Line - \"" << raw_line << "\""
+              << std::endl;
 }

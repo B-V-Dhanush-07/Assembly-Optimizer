@@ -8,6 +8,8 @@ public:
     FloatingPointInstruction(const std::string& line,int line_number);
 
     ~FloatingPointInstruction() override;
+
+    void printLineInfo() const override;
 };
 
 #endif

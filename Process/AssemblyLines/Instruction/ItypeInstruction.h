@@ -20,6 +20,8 @@ public:
     std::string getRd() const;
     std::string getRs1() const;
     std::string getImmediate() const;
+
+    void printLineInfo() const override;
 };
 
 #endif

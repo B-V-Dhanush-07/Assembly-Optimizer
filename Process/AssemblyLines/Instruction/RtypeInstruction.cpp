@@ -1,4 +1,6 @@
 #include "RtypeInstruction.h"
+#include <iostream>
+#include <iomanip>
 
 RTypeInstruction::RTypeInstruction(const std::string& line,int line_number): Instruction(line,line_number){
     parseOperands();
@@ -24,4 +26,12 @@ std::string RTypeInstruction::getRs1() const {
 
 std::string RTypeInstruction::getRs2() const {
     return rs2;
+}
+
+void RTypeInstruction::printLineInfo() const {
+    std::cout << std::left << std::setw(26) << "RTypeInstruction"
+              << ": LineNumber-"
+              << std::left << std::setw(8) << line_number
+              << "Line - \"" << raw_line << "\""
+              << std::endl;
 }

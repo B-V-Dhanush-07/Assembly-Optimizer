@@ -16,6 +16,8 @@ public:
 
     int getLineNumber() const;
     string getRawLine() const;
+
+    virtual void printLineInfo() const;
 };
 
 #endif

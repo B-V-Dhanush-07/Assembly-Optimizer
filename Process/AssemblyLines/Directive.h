@@ -20,6 +20,8 @@ public:
 
     std::string getName() const;
     std::vector<std::string> getArguments() const;
+
+    void printLineInfo() const override;
 };
 
 #endif

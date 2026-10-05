@@ -1,4 +1,6 @@
 #include "StypeInstruction.h"
+#include <iostream>
+#include <iomanip>
 
 STypeInstruction::STypeInstruction(const std::string& line,int line_number): Instruction(line,line_number){
     parseOperands();
@@ -33,4 +35,12 @@ std::string STypeInstruction::getRs2() const {
 
 std::string STypeInstruction::getImmediate() const {
     return immediate;
+}
+
+void STypeInstruction::printLineInfo() const {
+    std::cout << std::left << std::setw(26) << "STypeInstruction"
+              << ": LineNumber-"
+              << std::left << std::setw(8) << line_number
+              << "Line - \"" << raw_line << "\""
+              << std::endl;
 }

@@ -14,9 +14,7 @@ bool Elim_Unreach_Code::No_Path(BasicBlock* entry, BasicBlock* block) {
     return std::find(preorder.begin(), preorder.end(), block) == preorder.end();
 }
 
-
 void Elim_Unreach_Code::printBlockInfo(BasicBlock* block) {
-
     if (block == nullptr) {
         return;
     }
@@ -26,24 +24,21 @@ void Elim_Unreach_Code::printBlockInfo(BasicBlock* block) {
     // Block ID
     std::cout << "Block ID: " << block->getId() << "\n";
 
-
     // Labels
     std::cout << "\nLabels:\n";
     for (Label* label : block->getLabels()) {
         if (label != nullptr) {
-            std::cout << "  Line " << label->getLineNumber() << ": " << label->getRawLine() << "\n";
+            label->printLineInfo();
         }
     }
-
 
     // Instructions
     std::cout << "\nInstructions:\n";
     for (Instruction* instruction : block->getInstructions()) {
         if (instruction != nullptr) {
-            std::cout << "  Line " << instruction->getLineNumber() << ": " << instruction->getRawLine() << "\n";
+            instruction->printLineInfo();
         }
     }
-
 
     // Predecessors
     std::cout << "\nPredecessors:\n";
@@ -53,7 +48,6 @@ void Elim_Unreach_Code::printBlockInfo(BasicBlock* block) {
         }
     }
 
-
     // Successors
     std::cout << "\nSuccessors:\n";
     for (BasicBlock* successor : block->getSuccessors()) {
@@ -61,9 +55,9 @@ void Elim_Unreach_Code::printBlockInfo(BasicBlock* block) {
             std::cout << "  Block " << successor->getId() << "\n";
         }
     }
+
     std::cout << "\n=======================================\n";
 }
-
 
 void Elim_Unreach_Code::delete_block(BasicBlock* block) {
 

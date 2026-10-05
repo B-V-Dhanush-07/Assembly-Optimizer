@@ -156,22 +156,29 @@ Instruction* Parser::createInstruction(const std::string& line,int line_number) 
     return new Instruction(line,line_number);
 }
 
-void Parser::parse() {
-
+void Parser::parse()
+{
     std::ifstream file(file_path);
 
     if (!file.is_open()) {
-        throw std::runtime_error("Could not open assembly file: " + file_path);
+        throw std::runtime_error(
+            "Could not open assembly file: " + file_path
+        );
     }
 
     std::string line;
     int lineNumber = 1;
 
     while (std::getline(file, line)) {
+
+        // Store the current physical file line number
+        int currentLineNumber = lineNumber++;
+
         line = trimLeft(line);
+
         // Full-line comment or blank
         if (isCommentOrBlank(line)) {
-            lines.push_back(new Comment(line,lineNumber));
+            lines.push_back(new Comment(line, currentLineNumber));
             continue;
         }
 
@@ -179,19 +186,22 @@ void Parser::parse() {
 
         // Label
         int labelEnd = findLabelEnd(line);
+
         if (labelEnd != -1) {
             // 1. Label
             std::string labelPart = line.substr(0, labelEnd + 1);
-            
-            lines.push_back(new Label(labelPart, lineNumber));
+
+            lines.push_back(new Label(labelPart, currentLineNumber));
 
             // 2. Remaining part
             std::string remaining = line.substr(labelEnd + 1);
+
             remaining = trimLeft(remaining);
 
             // 3. Check for comment
             int inlineComment = findInlineComment(remaining);
 
+            // Label only
             if (remaining.empty()) {
                 continue;
             }
@@ -201,31 +211,33 @@ void Parser::parse() {
 
                 std::string codePart = remaining.substr(0, inlineComment);
                 std::string commentPart = remaining.substr(inlineComment);
+
                 codePart = trimLeft(codePart);
 
-                // If something exists before '#'
+                // Something exists before '#'
                 if (!codePart.empty()) {
+
                     if (isDirective(codePart)) {
-                        lines.push_back(new Directive(codePart, lineNumber));
+                        lines.push_back(new Directive(codePart,currentLineNumber));
                     }
                     else {
-                        Instruction* instruction = createInstruction(codePart, lineNumber);
+                        Instruction* instruction = createInstruction(codePart,currentLineNumber);
+
                         setControlFlowInfo(instruction);
                         lines.push_back(instruction);
                     }
                 }
-
                 // Add comment
-                lines.push_back(new Comment(commentPart, lineNumber));
+                lines.push_back(new Comment(commentPart,currentLineNumber));
             }
 
             // 5. Remaining is only instruction/directive
             else {
                 if (isDirective(remaining)) {
-                    lines.push_back(new Directive(remaining, lineNumber));
+                    lines.push_back(new Directive(remaining,currentLineNumber));
                 }
-                else{
-                    Instruction* instruction = createInstruction(remaining, lineNumber);
+                else {
+                    Instruction* instruction = createInstruction(remaining,currentLineNumber);
                     setControlFlowInfo(instruction);
                     lines.push_back(instruction);
                 }
@@ -236,36 +248,38 @@ void Parser::parse() {
         // Directive
         if (isDirective(line)) {
             if (inlineComment == -1) {
-                lines.push_back(new Directive(line,lineNumber));
+                lines.push_back(new Directive(line,currentLineNumber));
             }
             else {
-                lines.push_back(new Directive(line.substr(0, inlineComment),lineNumber));
-                lines.push_back(new Comment(line.substr(inlineComment),lineNumber));
+                lines.push_back(new Directive(line.substr(0, inlineComment),currentLineNumber));
+                lines.push_back(new Comment(line.substr(inlineComment),currentLineNumber));
             }
             continue;
         }
 
         // Instruction
         if (inlineComment == -1) {
-            Instruction* instruction = createInstruction(line,lineNumber);
+            Instruction* instruction = createInstruction(line,currentLineNumber);
             setControlFlowInfo(instruction);
-            lines.push_back(instruction);
 
+            lines.push_back(instruction);
         }
         else {
-            // Instruction before #
+            // Instruction before '#'
             std::string instructionPart = line.substr(0, inlineComment);
 
-            // Comment starting from #
+            // Comment starting from '#'
             std::string commentPart = line.substr(inlineComment);
 
-            Instruction* instruction = createInstruction(instructionPart,lineNumber);
+            Instruction* instruction = createInstruction(instructionPart,currentLineNumber);
+
             setControlFlowInfo(instruction);
 
             lines.push_back(instruction);
-            lines.push_back(new Comment(commentPart,lineNumber));
+            lines.push_back(new Comment(commentPart,currentLineNumber));
         }
     }
+
     file.close();
 }
 

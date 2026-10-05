@@ -8,6 +8,8 @@ public:
     PseudoInstruction(const std::string& line,int line_number);
 
     ~PseudoInstruction() override;
+
+    void printLineInfo() const override; 
 };
 
 #endif

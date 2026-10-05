@@ -1,4 +1,6 @@
 #include "Directive.h"
+#include <iostream>
+#include <iomanip>
 
 Directive::Directive(const std::string& line,int line_number): AssemblyLine(line,line_number){
     name = findName();
@@ -48,4 +50,12 @@ std::string Directive::getName() const {
 
 std::vector<std::string> Directive::getArguments() const {
     return arguments;
+}
+
+void Directive::printLineInfo() const {
+    std::cout << std::left << std::setw(26) << "Directive"
+              << ": LineNumber-"
+              << std::left << std::setw(8) << line_number
+              << "Line - \"" << raw_line << "\""
+              << std::endl;
 }

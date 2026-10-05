@@ -1,4 +1,6 @@
 #include "BtypeInstruction.h"
+#include <iostream>
+#include <iomanip>
 
 BTypeInstruction::BTypeInstruction(const std::string& line,int line_number): Instruction(line,line_number){
     parseOperands();
@@ -24,4 +26,12 @@ std::string BTypeInstruction::getRs2() const {
 
 std::string BTypeInstruction::getTargetLabel() const {
     return target_label;
+}
+
+void BTypeInstruction::printLineInfo() const {
+    std::cout << std::left << std::setw(26) << "BTypeInstruction"
+              << ": LineNumber-"
+              << std::setw(8) << line_number
+              << "Line - \"" << raw_line << "\""
+              << std::endl;
 }

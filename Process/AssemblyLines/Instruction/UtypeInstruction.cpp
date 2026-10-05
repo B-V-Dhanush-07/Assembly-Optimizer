@@ -1,4 +1,6 @@
 #include "UtypeInstruction.h"
+#include <iostream>
+#include <iomanip>
 
 UTypeInstruction::UTypeInstruction(const std::string& line,int line_number): Instruction(line,line_number){
     parseOperands();
@@ -19,4 +21,12 @@ std::string UTypeInstruction::getRd() const {
 
 std::string UTypeInstruction::getImmediate() const {
     return immediate;
+}
+
+void UTypeInstruction::printLineInfo() const {
+    std::cout << std::left << std::setw(26) << "UTypeInstruction"
+              << ": LineNumber-"
+              << std::left << std::setw(8) << line_number
+              << "Line - \"" << raw_line << "\""
+              << std::endl;
 }

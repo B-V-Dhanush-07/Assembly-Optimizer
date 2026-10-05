@@ -21,6 +21,8 @@ public:
 
     Instruction* getNextInstruction() const;
     void setNextInstruction(Instruction* instruction);
+
+    void printLineInfo() const override;
 };
 
 #endif

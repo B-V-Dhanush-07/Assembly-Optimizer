@@ -18,6 +18,8 @@ public:
 
     std::string getRd() const;
     std::string getTargetLabel() const;
+
+    void printLineInfo() const override;
 };
 
 #endif

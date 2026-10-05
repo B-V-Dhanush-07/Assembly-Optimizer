@@ -8,6 +8,8 @@ public:
     AtomicInstruction(const std::string& line,int line_number);
 
     ~AtomicInstruction() override;
+
+    void printLineInfo() const override;
 };
 
 #endif

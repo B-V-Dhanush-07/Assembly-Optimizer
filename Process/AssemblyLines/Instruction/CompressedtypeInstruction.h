@@ -8,6 +8,8 @@ public:
     CompressedInstruction(const std::string& line,int line_number);
 
     ~CompressedInstruction() override;
+
+    void printLineInfo() const override;
 };
 
 #endif

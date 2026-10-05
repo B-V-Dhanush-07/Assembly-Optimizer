@@ -1,5 +1,7 @@
 #include "Label.h"
 #include "Instruction.h"
+#include <iostream>
+#include <iomanip>
 
 Label::Label(const std::string& line,int line_number): AssemblyLine(line,line_number){
     name = findName();
@@ -26,4 +28,12 @@ Instruction* Label::getNextInstruction() const {
 
 void Label::setNextInstruction(Instruction* instruction) {
     next_instruction = instruction;
+}
+
+void Label::printLineInfo() const {
+    std::cout << std::left << std::setw(26) << "Label"
+              << ": LineNumber-"
+              << std::left << std::setw(8) << line_number
+              << "Line - \"" << raw_line << "\""
+              << std::endl;
 }

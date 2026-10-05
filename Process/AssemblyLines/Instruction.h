@@ -46,6 +46,8 @@ public:
 
     void addParent(Instruction* instruction);
     void addChild(Instruction* instruction);
+
+    void printLineInfo() const override;
 };
 
 #endif
