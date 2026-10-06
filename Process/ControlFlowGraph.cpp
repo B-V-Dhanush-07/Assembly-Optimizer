@@ -33,6 +33,34 @@ static void addEdge(BasicBlock* from, BasicBlock* to) {
 }
 
 void ControlFlowGraph::build() {
+    // Labels whose address is taken with "la reg, label". An indirect jump or call
+    // (jr/jalr/c.jalr through a register) can only land on one of these, so they are
+    // used as its possible targets. This over-approximates but never loses live code.
+    std::vector<BasicBlock*> addressTaken;
+
+    for (BasicBlock* block : blocks) {
+        for (Instruction* instruction : block->getInstructions()) {
+            std::string mnemonic = instruction->getMnemonic();
+
+            if (mnemonic != "la" && mnemonic != "lla") {
+                continue;
+            }
+
+            std::vector<std::string> operands = instruction->getOperands();
+
+            if (operands.size() < 2) {
+                continue;
+            }
+
+            BasicBlock* target = findBlockByLabel(operands[1]);
+
+            if (target != nullptr &&
+                std::find(addressTaken.begin(), addressTaken.end(), target) == addressTaken.end()) {
+                addressTaken.push_back(target);
+            }
+        }
+    }
+
     for (size_t i = 0; i < blocks.size(); i++) {
         BasicBlock* currentBlock = blocks[i];
 
@@ -57,6 +85,11 @@ void ControlFlowGraph::build() {
 
                 if (targetBlock != nullptr) {
                     addEdge(currentBlock, targetBlock);
+                }
+            } else {
+                // Indirect jump/call: destination is in a register
+                for (BasicBlock* candidate : addressTaken) {
+                    addEdge(currentBlock, candidate);
                 }
             }
 

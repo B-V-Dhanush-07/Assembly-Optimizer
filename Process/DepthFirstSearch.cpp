@@ -52,13 +52,19 @@ void DepthFirstSearch::runOverCFG(ControlFlowGraph& cfg) {
 
     dfs(entry);
 
+    // Everything finished so far was reached from the entry.
+    size_t reachableCount = postorder.size();
+
     for (BasicBlock* block : blocks) {
         if (!visited.count(block)) {
             dfs(block);
         }
     }
 
-    reversePostorder.assign(postorder.rbegin(),postorder.rend());
+    // Reachable blocks first (entry is first), then the unreachable ones,
+    // each group in reverse postorder.
+    reversePostorder.assign(postorder.rend() - reachableCount, postorder.rend());
+    reversePostorder.insert(reversePostorder.end(),postorder.rbegin(), postorder.rend() - reachableCount);
 }
 
 void DepthFirstSearch::runReachability(ControlFlowGraph& cfg) {

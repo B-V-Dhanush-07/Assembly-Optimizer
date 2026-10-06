@@ -46,3 +46,14 @@ void ITypeInstruction::printLineInfo() const {
               << "Line - \"" << raw_line << "\""
               << std::endl;
 }
+
+std::string ITypeInstruction::getDestination() {
+    return rd;   // "" for ecall/ebreak/fence, which have no rd
+}
+
+// rd = rs1 op imm  /  rd = M[rs1 + imm]  -> reads rs1 only
+std::vector<std::string> ITypeInstruction::getSources() {
+    std::vector<std::string> sources;
+    if (!rs1.empty()) sources.push_back(rs1);
+    return sources;
+}

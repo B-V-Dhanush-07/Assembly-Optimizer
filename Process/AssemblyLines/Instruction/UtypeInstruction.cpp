@@ -30,3 +30,12 @@ void UTypeInstruction::printLineInfo() const {
               << "Line - \"" << raw_line << "\""
               << std::endl;
 }
+
+std::string UTypeInstruction::getDestination() {
+    return rd;
+}
+
+// No register is read: lui uses only the immediate, auipc uses the PC
+std::vector<std::string> UTypeInstruction::getSources() {
+    return {};
+}

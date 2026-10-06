@@ -1,6 +1,8 @@
 #include "Instruction.h"
 #include <iostream>
 #include <iomanip>
+#include <string>
+#include <unordered_set>
 
 Instruction::Instruction(const std::string& line,int line_number): AssemblyLine(line,line_number){
     mnemonic = findMnemonic();
@@ -122,4 +124,12 @@ void Instruction::printLineInfo() const {
               << std::left << std::setw(8) << line_number
               << "Line - \"" << raw_line << "\""
               << std::endl;
+}
+
+std::string Instruction::getDestination() {
+    return "";
+}
+
+std::vector<std::string> Instruction::getSources() {
+    return {};
 }

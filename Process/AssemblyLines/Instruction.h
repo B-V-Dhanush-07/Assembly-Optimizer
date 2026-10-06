@@ -48,6 +48,9 @@ public:
     void addChild(Instruction* instruction);
 
     void printLineInfo() const override;
+
+    virtual std::string getDestination();
+    virtual std::vector<std::string> getSources();
 };
 
 #endif

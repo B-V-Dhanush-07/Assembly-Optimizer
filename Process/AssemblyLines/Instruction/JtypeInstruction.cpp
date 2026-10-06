@@ -30,3 +30,12 @@ void JTypeInstruction::printLineInfo() const {
               << "Line - \"" << raw_line << "\""
               << std::endl;
 }
+
+std::string JTypeInstruction::getDestination() {
+    return rd;
+}
+
+// jal only reads the PC and the label/offset, never a register
+std::vector<std::string> JTypeInstruction::getSources() {
+    return {};
+}

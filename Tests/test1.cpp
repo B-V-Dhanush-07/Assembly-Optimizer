@@ -3,17 +3,17 @@
 #include <set>
 #include <string>
 
-#include "Parser.h"
-#include "BasicBlockBuilder.h"
-#include "ControlFlowGraph.h"
-#include "ExtendedBasicBlock.h"
-#include "ExtendedBasicBlockBuilder.h"
-#include "DepthFirstSearch.h"
-#include "DominanceBuilder.h"
-#include "Elim_Unreach_Code.h"
+#include "../Process/Parser.h"
+#include "../Process/BasicBlockBuilder.h"
+#include "../Process/ControlFlowGraph.h"
+#include "../Process/ExtendedBasicBlock.h"
+#include "../Process/ExtendedBasicBlockBuilder.h"
+#include "../Process/DepthFirstSearch.h"
+#include "../Process/DominanceBuilder.h"
+#include "../Process/Elim_Unreach_Code.h"
 
-#include "AssemblyLines/Instruction.h"
-#include "AssemblyLines/Label.h"
+#include "../Process/AssemblyLines/Instruction.h"
+#include "../Process/AssemblyLines/Label.h"
 
 using namespace std;
 
@@ -45,8 +45,7 @@ void printOrder(
 
 int main()
 {
-    string filePath =
-        "/home/dhanush/Documents/IITH/Semester_3/Computer_Architecture/Assignments/cs25btech11008.s";
+    string filePath = "Tests/Assembly.s";
 
 
     // ============================================================

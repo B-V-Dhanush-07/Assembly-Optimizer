@@ -17,6 +17,7 @@
 #include <sstream>
 #include <algorithm>
 #include <cctype>
+#include <stdexcept>
 
 Parser::Parser(const std::string& file_path): file_path(file_path) {}
 
@@ -98,6 +99,10 @@ static std::string getMnemonic(const std::string& line) {
     return trimmed.substr(0, space);
 }
 
+static bool startsWith(const std::string& s, const std::string& prefix) {
+    return s.rfind(prefix, 0) == 0;
+}
+
 Instruction* Parser::createInstruction(const std::string& line,int line_number) {
 
     std::string mnemonic = getMnemonic(line);
@@ -132,19 +137,28 @@ Instruction* Parser::createInstruction(const std::string& line,int line_number) 
         return new JTypeInstruction(line,line_number);
     }
 
-    // Atomic instructions
-    if (mnemonic == "lr.w" || mnemonic == "sc.w" || mnemonic == "amoswap.w" || mnemonic == "amoadd.w" || mnemonic == "amoand.w" || mnemonic == "amoor.w" || mnemonic == "amoxor.w" || mnemonic == "amomax.w" || mnemonic == "amomin.w") {
+    // Atomic instructions (lr.w, sc.w, amo*.w, with optional .aq / .rl / .aqrl)
+    if (startsWith(mnemonic, "lr.w") || startsWith(mnemonic, "sc.w") ||
+        (startsWith(mnemonic, "amo") && mnemonic.find(".w") != std::string::npos)) {
         return new AtomicInstruction(line,line_number);
     }
 
     // Multiply / divide
-    if (mnemonic == "mul" || mnemonic == "mulh" || mnemonic == "mulsu" || mnemonic == "mulu" || mnemonic == "div" || mnemonic == "divu" || mnemonic == "rem" || mnemonic == "remu") {
+    if (mnemonic == "mul" || mnemonic == "mulh" || mnemonic == "mulhsu" || mnemonic == "mulhu" ||
+        mnemonic == "div" || mnemonic == "divu" || mnemonic == "rem" || mnemonic == "remu" ||
+        mnemonic == "mulw" || mnemonic == "divw" || mnemonic == "divuw" ||
+        mnemonic == "remw" || mnemonic == "remuw") {
         return new MultiplyInstruction(line,line_number);
     }
 
     // Compressed instructions
     if (mnemonic.substr(0, 2) == "c.") {
         return new CompressedInstruction(line,line_number);
+    }
+
+    // Floating point (flw, fsw, fadd.s, fcvt.*, fmv.*, fabs.s, ...). fence is not one.
+    if (!mnemonic.empty() && mnemonic[0] == 'f' && !startsWith(mnemonic, "fence")) {
+        return new FloatingPointInstruction(line,line_number);
     }
 
     // Pseudo instructions
@@ -332,15 +346,17 @@ void Parser::setControlFlowInfo(Instruction* instruction) {
     if (mnemonic == "jalr") {
         instruction->setIsJump(true);
 
-        if (operands.size() >= 1) {
-            if (operands[0] == "x1" || operands[0] == "ra") {
-                instruction->setIsCall(true);
-            }
+        // "jalr rs1" writes ra implicitly, "jalr ra, ..." writes it explicitly: both are calls
+        if (operands.size() == 1 || (operands.size() >= 1 && (operands[0] == "x1" || operands[0] == "ra"))) {
+            instruction->setIsCall(true);
         }
 
-        // Return
-        if (operands.size() >= 2) {
-            if ((operands[0] == "x0" || operands[0] == "zero") && (operands[1] == "x1" || operands[1] == "ra")) {
+        // Return: "jalr x0, ra, 0" or "jalr zero, 0(ra)"
+        if (operands.size() >= 2 && (operands[0] == "x0" || operands[0] == "zero")) {
+            const std::string& base = operands[1];
+            if (base == "x1" || base == "ra" ||
+                base.find("(ra)") != std::string::npos ||
+                base.find("(x1)") != std::string::npos) {
                 instruction->setIsReturn(true);
             }
         }
@@ -392,6 +408,13 @@ void Parser::setControlFlowInfo(Instruction* instruction) {
         if (operands.size() >= 1) {
             instruction->setJumpTarget(operands[0]);
         }
+        return;
+    }
+
+    // ecall / ebreak / c.ebreak: end the basic block with no successors
+    if (mnemonic == "ecall" || mnemonic == "ebreak" || mnemonic == "c.ebreak") {
+        instruction->setIsJump(true);
+        instruction->setIsReturn(true);
         return;
     }
 

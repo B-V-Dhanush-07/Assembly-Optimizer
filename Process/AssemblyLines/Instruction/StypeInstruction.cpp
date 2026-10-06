@@ -14,13 +14,9 @@ void STypeInstruction::parseOperands() {
         std::string memory_operand = operands[1];
         std::size_t open_position = memory_operand.find('(');
         std::size_t close_position = memory_operand.find(')');
-        if (open_position != std::string::npos &&
-            close_position != std::string::npos) {
+        if (open_position != std::string::npos && close_position != std::string::npos) {
             immediate = memory_operand.substr(0, open_position);
-            rs1 = memory_operand.substr(
-                open_position + 1,
-                close_position - open_position - 1
-            );
+            rs1 = memory_operand.substr(open_position + 1,close_position - open_position - 1);
         }
     }
 }
@@ -43,4 +39,16 @@ void STypeInstruction::printLineInfo() const {
               << std::left << std::setw(8) << line_number
               << "Line - \"" << raw_line << "\""
               << std::endl;
+}
+
+std::string STypeInstruction::getDestination() {
+    return "";
+}
+
+// sw rs2, imm(rs1) -> reads the base register rs1 and the stored value rs2
+std::vector<std::string> STypeInstruction::getSources() {
+    std::vector<std::string> sources;
+    if (!rs1.empty()) sources.push_back(rs1);
+    if (!rs2.empty()) sources.push_back(rs2);
+    return sources;
 }

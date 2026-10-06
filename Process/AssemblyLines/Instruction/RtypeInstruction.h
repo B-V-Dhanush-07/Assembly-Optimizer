@@ -22,6 +22,9 @@ public:
     std::string getRs2() const;
 
     void printLineInfo() const override; 
+
+    std::string getDestination();
+    std::vector<std::string> getSources();
 };
 
 #endif

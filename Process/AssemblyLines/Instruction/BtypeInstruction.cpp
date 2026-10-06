@@ -35,3 +35,15 @@ void BTypeInstruction::printLineInfo() const {
               << "Line - \"" << raw_line << "\""
               << std::endl;
 }
+
+std::string BTypeInstruction::getDestination() {
+    return "";
+}
+
+// beq/bne/blt/bge/bltu/bgeu rs1, rs2, label -> reads rs1 and rs2
+std::vector<std::string> BTypeInstruction::getSources() {
+    std::vector<std::string> sources;
+    if (!rs1.empty()) sources.push_back(rs1);
+    if (!rs2.empty()) sources.push_back(rs2);
+    return sources;
+}

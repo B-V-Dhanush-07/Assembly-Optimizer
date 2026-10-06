@@ -1,5 +1,6 @@
 #include "BasicBlockBuilder.h"
 #include "AssemblyLines/Label.h"
+#include "AssemblyLines/Directive.h"
 #include "AssemblyLines/Instruction.h"
 
 BasicBlockBuilder::BasicBlockBuilder(
@@ -88,10 +89,26 @@ void BasicBlockBuilder::buildBlocks() {
 
     std::vector<Label*> pendingLabels;
 
+    // Labels in a data section name data, not code, so they never belong to a block.
+    bool inData = false;
+
     for (AssemblyLine* line : lines) {
+        Directive* directive = dynamic_cast<Directive*>(line);
+        if (directive != nullptr) {
+            std::string name = directive->getName();
+            if (name == ".data" || name == ".bss" || name == ".rodata") {
+                inData = true;
+            } else if (name == ".text") {
+                inData = false;
+            }
+            continue;
+        }
+
         Label* label = dynamic_cast<Label*>(line);
         if (label != nullptr) {
-            pendingLabels.push_back(label);
+            if (!inData) {
+                pendingLabels.push_back(label);
+            }
             continue;
         }
 

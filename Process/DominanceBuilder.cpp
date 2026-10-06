@@ -17,7 +17,20 @@ DominanceBuilder::~DominanceBuilder() {
 void DominanceBuilder::performDFS() {
     DepthFirstSearch dfs;
     dfs.runOverCFG(cfg);
-    reversePostorder = dfs.getReversePostorder();
+
+    // Dominance is only defined for blocks reachable from the entry.
+    DepthFirstSearch reachability;
+    reachability.runReachability(cfg);
+
+    const std::vector<BasicBlock*>& visitedFromEntry = reachability.getPreorder();
+    std::set<BasicBlock*> reachable(visitedFromEntry.begin(), visitedFromEntry.end());
+
+    reversePostorder.clear();
+    for (BasicBlock* block : dfs.getReversePostorder()) {
+        if (reachable.count(block)) {
+            reversePostorder.push_back(block);
+        }
+    }
 }
 
 void DominanceBuilder::initializeDominance() {
@@ -66,7 +79,13 @@ void DominanceBuilder::computeDominance() {
             if (block == entry) {
                 continue;
             }
-            const std::vector<BasicBlock*>& predecessors = block->getPredecessors();
+            // Ignore predecessors that the entry cannot reach: they have no dominators.
+            std::vector<BasicBlock*> predecessors;
+            for (BasicBlock* predecessor : block->getPredecessors()) {
+                if (reachable.count(predecessor)) {
+                    predecessors.push_back(predecessor);
+                }
+            }
 
             if (predecessors.empty()) {
                 continue;

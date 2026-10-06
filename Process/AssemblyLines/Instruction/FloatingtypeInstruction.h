@@ -10,6 +10,9 @@ public:
     ~FloatingPointInstruction() override;
 
     void printLineInfo() const override;
+
+    std::string getDestination();
+    std::vector<std::string> getSources();
 };
 
 #endif
