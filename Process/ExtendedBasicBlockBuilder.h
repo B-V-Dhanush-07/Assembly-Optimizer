@@ -11,7 +11,7 @@
 class ExtendedBasicBlockBuilder {
 private:
     std::set<BasicBlock*> visited;
-    std::set<BasicBlock*> leaders;
+    BlockSet leaders;
     std::vector<ExtendedBasicBlock> ebbs;
 
     void buildFrom(BasicBlock* block);
@@ -21,7 +21,7 @@ public:
 
     void build(ControlFlowGraph& cfg);
 
-    const std::set<BasicBlock*>& getLeaders() const;
+    const BlockSet& getLeaders() const;
 
     const std::vector<ExtendedBasicBlock>& getEBBs() const;
 };

@@ -20,7 +20,7 @@ static string joinRegs(const vector<string>& regs) {
 
 int main(int argc, char* argv[]) {
 
-    string filePath = "Tests/Assembly.s";
+    string filePath = "Tests/Assembly1.s";
 
     // Optional: ./test2 other_file.s
     if (argc > 1) filePath = argv[1];
@@ -38,8 +38,10 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    cout << "Total lines: "
-         << parser.getLines().size()
+    const vector<AssemblyLine*>& lines = parser.getLines();
+
+    cout << "Total parsed lines : "
+         << lines.size()
          << "\n\n";
 
     // ============================================================
@@ -47,7 +49,7 @@ int main(int argc, char* argv[]) {
     //    For instructions, also print destination and sources.
     // ============================================================
 
-    for (AssemblyLine* line : parser.getLines()) {
+    for (AssemblyLine* line : lines) {
 
         line->printLineInfo();
 

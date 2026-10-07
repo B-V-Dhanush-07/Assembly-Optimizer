@@ -57,11 +57,11 @@ void CompressedInstruction::printLineInfo() const {
 }
 
 std::string CompressedInstruction::getDestination() {
-    const std::string op = getMnemonic();
+    const std::string& op = getMnemonic();
     const std::vector<std::string> regs = extractRegisters(getOperands());
 
     // No destination register
-    if (op == "c.sw" || op == "c.swsp" || op == "c.fsw" || op == "c.fsd" ||
+    if (op == "c.sw" || op == "c.swsp" || op == "c.sd" || op == "c.sdsp" || op == "c.fsw" || op == "c.fsd" ||
         op == "c.fswsp" || op == "c.fsdsp" ||
         op == "c.j" || op == "c.jr" || op == "c.beqz" || op == "c.bnez" ||
         op == "c.nop" || op == "c.ebreak") {
@@ -85,7 +85,7 @@ std::string CompressedInstruction::getDestination() {
 
 std::vector<std::string> CompressedInstruction::getSources() {
     std::vector<std::string> sources;
-    const std::string op = getMnemonic();
+    const std::string& op = getMnemonic();
     const std::vector<std::string> regs = extractRegisters(getOperands());
 
     // c.addi16sp sp, imm -> reads sp
@@ -97,20 +97,20 @@ std::vector<std::string> CompressedInstruction::getSources() {
         sources.push_back(regs.size() >= 2 ? regs[1] : "sp");
     }
     // c.lwsp / c.flwsp / c.fldsp rd, off(sp) -> reads sp
-    else if (op == "c.lwsp" || op == "c.flwsp" || op == "c.fldsp") {
+    else if (op == "c.lwsp" || op == "c.ldsp" || op == "c.flwsp" || op == "c.fldsp") {
         sources.push_back(regs.size() >= 2 ? regs[1] : "sp");
     }
     // c.swsp / c.fswsp / c.fsdsp rs2, off(sp) -> reads rs2 and sp
-    else if (op == "c.swsp" || op == "c.fswsp" || op == "c.fsdsp") {
+    else if (op == "c.swsp" || op == "c.sdsp" || op == "c.fswsp" || op == "c.fsdsp") {
         if (!regs.empty()) sources.push_back(regs[0]);
         sources.push_back(regs.size() >= 2 ? regs[1] : "sp");
     }
     // c.lw / c.flw / c.fld rd, off(rs1) -> reads rs1
-    else if (op == "c.lw" || op == "c.flw" || op == "c.fld") {
+    else if (op == "c.lw" || op == "c.ld" || op == "c.flw" || op == "c.fld") {
         if (regs.size() >= 2) sources.push_back(regs[1]);
     }
     // c.sw / c.fsw / c.fsd rs2, off(rs1) -> reads both
-    else if (op == "c.sw" || op == "c.fsw" || op == "c.fsd") {
+    else if (op == "c.sw" || op == "c.sd" || op == "c.fsw" || op == "c.fsd") {
         sources = regs;
     }
     // c.mv rd, rs2 -> reads rs2
@@ -119,7 +119,7 @@ std::vector<std::string> CompressedInstruction::getSources() {
     }
     // c.add/and/or/xor/sub rd, rs2  (rd is also read)
     else if (op == "c.add" || op == "c.and" || op == "c.or" ||
-             op == "c.xor" || op == "c.sub") {
+             op == "c.xor" || op == "c.sub" || op == "c.addw" || op == "c.subw") {
         if (regs.size() >= 3) {            // 3-operand form: rd, rs1, rs2
             sources.push_back(regs[1]);
             sources.push_back(regs[2]);
@@ -128,7 +128,7 @@ std::vector<std::string> CompressedInstruction::getSources() {
         }
     }
     // c.addi/slli/srli/srai/andi rd, imm  (rd is also read)
-    else if (op == "c.addi" || op == "c.slli" || op == "c.srli" ||
+    else if (op == "c.addi" || op == "c.addiw" || op == "c.slli" || op == "c.srli" ||
              op == "c.srai" || op == "c.andi") {
         if (regs.size() >= 2)      sources.push_back(regs[1]);  // rd, rs1, imm
         else if (!regs.empty())    sources.push_back(regs[0]);  // rd, imm

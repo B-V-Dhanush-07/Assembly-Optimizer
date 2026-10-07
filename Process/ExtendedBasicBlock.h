@@ -7,7 +7,7 @@
 class ExtendedBasicBlock {
 private:
     BasicBlock* leader;
-    std::set<BasicBlock*> blocks;
+    BlockSet blocks;
 
 public:
     ExtendedBasicBlock(BasicBlock* leader);
@@ -15,7 +15,7 @@ public:
     void addBlock(BasicBlock* block);
     
     BasicBlock* getLeader() const;
-    const std::set<BasicBlock*>& getBlocks() const;
+    const BlockSet& getBlocks() const;
 };
 
 #endif

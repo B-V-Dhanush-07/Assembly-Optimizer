@@ -8,34 +8,58 @@ ITypeInstruction::ITypeInstruction(const std::string& line,int line_number): Ins
 
 ITypeInstruction::~ITypeInstruction() {}
 
+// Splits "imm(reg)" into imm and reg. The LAST parenthesis pair is the base register,
+// so "%lo(sym)(a1)" gives imm = "%lo(sym)" and reg = "a1" (a plain find('(') would
+// stop at the relocation's own parenthesis and return "sym").
+static bool splitMemoryOperand(const std::string& operand, std::string& imm, std::string& reg) {
+    std::size_t open_position = operand.rfind('(');
+    std::size_t close_position = operand.rfind(')');
+
+    if (open_position == std::string::npos || close_position == std::string::npos || close_position < open_position) {
+        return false;
+    }
+    imm = operand.substr(0, open_position);
+    reg = operand.substr(open_position + 1, close_position - open_position - 1);
+    return true;
+}
+
 void ITypeInstruction::parseOperands() {
+    const bool isJalr = (getMnemonic() == "jalr");
+
     if (operands.size() >= 3) {
         rd = operands[0];
         rs1 = operands[1];
         immediate = operands[2];
     }
-    else if (operands.size() >= 2) {
+    else if (operands.size() == 2) {
         rd = operands[0];
-        std::string memory_operand = operands[1];
-        std::size_t open_position = memory_operand.find('(');
-        std::size_t close_position = memory_operand.find(')');
 
-        if (open_position != std::string::npos && close_position != std::string::npos){
-            immediate = memory_operand.substr(0, open_position);
-            rs1 = memory_operand.substr(open_position + 1,close_position - open_position - 1);
+        if (!splitMemoryOperand(operands[1], immediate, rs1) && isJalr) {
+            // "jalr rd, rs1" is shorthand for "jalr rd, rs1, 0"
+            rs1 = operands[1];
+            immediate = "0";
+        }
+    }
+    else if (operands.size() == 1 && isJalr) {
+        // "jalr rs1" is shorthand for "jalr ra, rs1, 0"
+        rd = "ra";
+
+        if (!splitMemoryOperand(operands[0], immediate, rs1)) {
+            rs1 = operands[0];
+            immediate = "0";
         }
     }
 }
 
-std::string ITypeInstruction::getRd() const {
+const std::string& ITypeInstruction::getRd() const {
     return rd;
 }
 
-std::string ITypeInstruction::getRs1() const {
+const std::string& ITypeInstruction::getRs1() const {
     return rs1;
 }
 
-std::string ITypeInstruction::getImmediate() const {
+const std::string& ITypeInstruction::getImmediate() const {
     return immediate;
 }
 

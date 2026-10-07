@@ -25,8 +25,8 @@ public:
 
     void build();
 
-    std::vector<BasicBlock*> getBlocks() const;
-    std::unordered_set<Instruction*> getLeaders() const;
+    const std::vector<BasicBlock*>& getBlocks() const;
+    const std::unordered_set<Instruction*>& getLeaders() const;
 };
 
 #endif

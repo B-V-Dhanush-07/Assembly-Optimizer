@@ -16,15 +16,15 @@ void BTypeInstruction::parseOperands() {
     }
 }
 
-std::string BTypeInstruction::getRs1() const {
+const std::string& BTypeInstruction::getRs1() const {
     return rs1;
 }
 
-std::string BTypeInstruction::getRs2() const {
+const std::string& BTypeInstruction::getRs2() const {
     return rs2;
 }
 
-std::string BTypeInstruction::getTargetLabel() const {
+const std::string& BTypeInstruction::getTargetLabel() const {
     return target_label;
 }
 

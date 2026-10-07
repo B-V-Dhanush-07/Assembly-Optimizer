@@ -62,11 +62,11 @@ std::vector<std::string> Instruction::findOperands() {
     return args;
 }
 
-std::string Instruction::getMnemonic() const {
+const std::string& Instruction::getMnemonic() const {
     return mnemonic;
 }
 
-std::vector<std::string> Instruction::getOperands() const {
+const std::vector<std::string>& Instruction::getOperands() const {
     return operands;
 }
 
@@ -82,7 +82,7 @@ bool Instruction::getIsReturn() const {
     return is_return;
 }
 
-std::string Instruction::getJumpTarget() const {
+const std::string& Instruction::getJumpTarget() const {
     return jump_target;
 }
 
@@ -102,11 +102,11 @@ void Instruction::setJumpTarget(const std::string& target) {
     jump_target = target;
 }
 
-std::vector<Instruction*> Instruction::getParents() const {
+const std::vector<Instruction*>& Instruction::getParents() const {
     return parents;
 }
 
-std::vector<Instruction*> Instruction::getChildren() const {
+const std::vector<Instruction*>& Instruction::getChildren() const {
     return children;
 }
 

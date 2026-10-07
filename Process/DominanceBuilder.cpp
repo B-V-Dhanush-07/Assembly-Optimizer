@@ -15,22 +15,12 @@ DominanceBuilder::~DominanceBuilder() {
 }
 
 void DominanceBuilder::performDFS() {
-    DepthFirstSearch dfs;
-    dfs.runOverCFG(cfg);
-
-    // Dominance is only defined for blocks reachable from the entry.
+    // Dominance is only defined for blocks reachable from the entry,
+    // and the reachability DFS visits exactly those blocks.
     DepthFirstSearch reachability;
     reachability.runReachability(cfg);
 
-    const std::vector<BasicBlock*>& visitedFromEntry = reachability.getPreorder();
-    std::set<BasicBlock*> reachable(visitedFromEntry.begin(), visitedFromEntry.end());
-
-    reversePostorder.clear();
-    for (BasicBlock* block : dfs.getReversePostorder()) {
-        if (reachable.count(block)) {
-            reversePostorder.push_back(block);
-        }
-    }
+    reversePostorder = reachability.getReversePostorder();
 }
 
 void DominanceBuilder::initializeDominance() {
@@ -55,7 +45,7 @@ void DominanceBuilder::computeDominance() {
         return;
     }
 
-    BasicBlock* entry = blocks[0];
+    BasicBlock* entry = cfg.getEntry();
 
     std::set<BasicBlock*> reachable(reversePostorder.begin(),reversePostorder.end());
 
@@ -98,7 +88,7 @@ void DominanceBuilder::computeDominance() {
             }
 
             //For intialization (Because of intersection)
-            std::set<BasicBlock*> newDominators = firstPredDominance->getDominators();
+            BlockSet newDominators = firstPredDominance->getDominators();
 
             // Intersect with DOM of every other predecessor.
             for (size_t i = 1; i < predecessors.size(); i++) {
@@ -107,8 +97,8 @@ void DominanceBuilder::computeDominance() {
                     continue;
                 }
 
-                std::set<BasicBlock*> intersection;
-                const std::set<BasicBlock*>& predDom = predDominance->getDominators();
+                BlockSet intersection;
+                const BlockSet& predDom = predDominance->getDominators();
 
                 for (BasicBlock* candidate : newDominators) {
                     if (predDom.find(candidate) != predDom.end()) {
@@ -135,59 +125,53 @@ void DominanceBuilder::computeDominance() {
 }
 
 
-void DominanceBuilder::computeImmediateDominators(){
+void DominanceBuilder::computeImmediateDominators() {
     if (reversePostorder.empty()) {
         return;
     }
 
-    BasicBlock* entry = blocks[0];
-
-    // Tmp(n) = Domin(n) - {n}
-    std::map<BasicBlock*, std::set<BasicBlock*>> Tmp;
+    BasicBlock* entry = cfg.getEntry();
 
     for (BasicBlock* n : reversePostorder) {
         Dominance* dominance = findDominance(n);
-        Tmp[n] = dominance->getDominators();
 
-        Tmp[n].erase(n);
-    }
-
-
-    // for each n in N - {r}
-    for (BasicBlock* n : reversePostorder) {
         if (n == entry) {
+            dominance->setIdom(nullptr);
             continue;
         }
-        // for each s in Tmp(n)
-        for (BasicBlock* s : Tmp[n]) {
-            // for each t in Tmp(n) - {s}
-            std::set<BasicBlock*> candidates = Tmp[n];
-            candidates.erase(s);
 
-            for (BasicBlock* t : candidates) {
-                // if t ∈ Tmp(s)
-                if (Tmp[s].find(t) != Tmp[s].end()) {
-                    // Tmp(n) -= {t}
-                    Tmp[n].erase(t);
+        // Tmp(n) := Domin(n) - {n}
+        std::set<BasicBlock*> tmp;
+        for (BasicBlock* d : dominance->getDominators()) {
+            if (d != n) {
+                tmp.insert(d);
+            }
+        }
+
+        // Snapshot, so we are not iterating over the set we are erasing from.
+        const std::set<BasicBlock*> strictDominators = tmp;
+
+        for (BasicBlock* s : strictDominators) {
+            Dominance* sDominance = findDominance(s);
+            if (sDominance == nullptr) {
+                continue;
+            }
+
+            for (BasicBlock* t : strictDominators) {
+                if (t == s) {
+                    continue;
+                }
+
+                // if t in Tmp(s) then Tmp(n) -= {t}
+                // t dominates s, and s dominates n, so t is not the immediate one.
+                if (sDominance->getDominators().count(t)) {
+                    tmp.erase(t);
                 }
             }
         }
-    }
 
-
-    // Idom(n) = the only element of Tmp(n)
-    for (BasicBlock* n : reversePostorder) {
-        if (n == entry) {
-            findDominance(n)->setIdom(nullptr);
-            continue;
-        }
-        if (Tmp[n].size() == 1) {
-            BasicBlock* idom = *Tmp[n].begin();
-            findDominance(n)->setIdom(idom);
-        }
-        else {
-            findDominance(n)->setIdom(nullptr);
-        }
+        // Idom(n) := the single element left in Tmp(n)
+        dominance->setIdom(tmp.empty() ? nullptr : *tmp.begin());
     }
 }
 

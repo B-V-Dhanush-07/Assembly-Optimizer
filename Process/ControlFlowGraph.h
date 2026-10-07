@@ -9,14 +9,20 @@ class ControlFlowGraph {
 private:
     std::vector<BasicBlock*> blocks;
 
+    // Block where execution starts: "_start", else "main", else the first block.
+    // It is NOT always blocks[0] (functions may come before main in the file).
+    BasicBlock* entry;
+
     BasicBlock* findBlockByLabel(const std::string& label) const;
+    void chooseEntry();
 
 public:
     ControlFlowGraph(const std::vector<BasicBlock*>& blocks);
 
     void build();
 
-    std::vector<BasicBlock*> getBlocks() const;
+    const std::vector<BasicBlock*>& getBlocks() const;
+    BasicBlock* getEntry() const;
 
     void removeBlock(BasicBlock* block);
 };

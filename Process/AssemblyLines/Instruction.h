@@ -27,22 +27,22 @@ public:
 
     virtual ~Instruction();
 
-    std::string getMnemonic() const;
-    std::vector<std::string> getOperands() const;
+    const std::string& getMnemonic() const;
+    const std::vector<std::string>& getOperands() const;
 
     bool getIsJump() const;
     bool getIsCall() const;
     bool getIsReturn() const;
 
-    std::string getJumpTarget() const;
+    const std::string& getJumpTarget() const;
 
     void setIsJump(bool value);
     void setIsCall(bool value);
     void setIsReturn(bool value);
     void setJumpTarget(const std::string& target);
 
-    std::vector<Instruction*> getParents() const;
-    std::vector<Instruction*> getChildren() const;
+    const std::vector<Instruction*>& getParents() const;
+    const std::vector<Instruction*>& getChildren() const;
 
     void addParent(Instruction* instruction);
     void addChild(Instruction* instruction);

@@ -19,7 +19,7 @@ static std::string stripBase(const std::string& s) {
 }
 
 void RTypeInstruction::parseOperands() {
-    const std::string op = getMnemonic();
+    const std::string& op = getMnemonic();
     const bool isLr     = op.rfind("lr.", 0) == 0;
     const bool isScOrAmo = op.rfind("sc.", 0) == 0 || op.rfind("amo", 0) == 0;
 
@@ -28,12 +28,14 @@ void RTypeInstruction::parseOperands() {
         rd  = operands[0];
         rs1 = stripBase(operands[1]);
         rs2.clear();
-    } else if (isScOrAmo && operands.size() >= 3) {
+    } 
+    else if (isScOrAmo && operands.size() >= 3) {
         // sc.w / amo*.w rd, rs2, (rs1)
         rd  = operands[0];
         rs2 = operands[1];
         rs1 = stripBase(operands[2]);
-    } else if (operands.size() >= 3) {
+    } 
+    else if (operands.size() >= 3) {
         // normal R-type and M extension
         rd  = operands[0];
         rs1 = operands[1];
@@ -41,15 +43,15 @@ void RTypeInstruction::parseOperands() {
     }
 }
 
-std::string RTypeInstruction::getRd() const {
+const std::string& RTypeInstruction::getRd() const {
     return rd;
 }
 
-std::string RTypeInstruction::getRs1() const {
+const std::string& RTypeInstruction::getRs1() const {
     return rs1;
 }
 
-std::string RTypeInstruction::getRs2() const {
+const std::string& RTypeInstruction::getRs2() const {
     return rs2;
 }
 

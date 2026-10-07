@@ -17,9 +17,9 @@ public:
 
     ~RTypeInstruction() override;
 
-    std::string getRd() const;
-    std::string getRs1() const;
-    std::string getRs2() const;
+    const std::string& getRd() const;
+    const std::string& getRs1() const;
+    const std::string& getRs2() const;
 
     void printLineInfo() const override; 
 

@@ -84,7 +84,7 @@ void PseudoInstruction::printLineInfo() const {
 }
 
 std::string PseudoInstruction::getDestination() {
-    const std::string op = getMnemonic();
+    const std::string& op = getMnemonic();
     const std::vector<std::string> regs = extractRegisters(getOperands());
     const bool hasParen = raw_line.find('(') != std::string::npos;  // real "off(rs1)" form
 
@@ -118,14 +118,14 @@ std::string PseudoInstruction::getDestination() {
 
 std::vector<std::string> PseudoInstruction::getSources() {
     std::vector<std::string> sources;
-    const std::string op = getMnemonic();
+    const std::string& op = getMnemonic();
     const std::vector<std::string> regs = extractRegisters(getOperands());
     const bool hasParen = raw_line.find('(') != std::string::npos;
 
     // No register sources
     // nop, fence, j, jal offset, call, tail, la rd,symbol, li rd,imm
     if (op == "nop" || op == "fence" || op == "j" || op == "call" || op == "tail" ||
-        op == "la"  || op == "li") {
+        op == "la"  || op == "lla" || op == "li") {
         return sources;
     }
 

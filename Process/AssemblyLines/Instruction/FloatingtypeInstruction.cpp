@@ -61,7 +61,7 @@ void FloatingPointInstruction::printLineInfo() const {
 }
 
 std::string FloatingPointInstruction::getDestination() {
-    const std::string op = getMnemonic();
+    const std::string& op = getMnemonic();
 
     // fsw / fsd write to memory, not a register
     if (isStore(op)) return "";
@@ -72,7 +72,7 @@ std::string FloatingPointInstruction::getDestination() {
 
 std::vector<std::string> FloatingPointInstruction::getSources() {
     std::vector<std::string> sources;
-    const std::string op = getMnemonic();
+    const std::string& op = getMnemonic();
     const std::vector<std::string> regs = extractRegisters(getOperands());
 
     if (isStore(op)) {

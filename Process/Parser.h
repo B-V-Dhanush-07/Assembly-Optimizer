@@ -31,7 +31,7 @@ public:
     void parse();
     void setControlFlowInfo(Instruction* instruction);
 
-    std::vector<AssemblyLine*> getLines() const;
+    const std::vector<AssemblyLine*>& getLines() const;
     std::vector<Instruction*> getInstructions() const;
     std::vector<Label*> getLabels() const;
     std::vector<Directive*> getDirectives() const;

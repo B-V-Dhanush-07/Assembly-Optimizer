@@ -15,11 +15,11 @@ void UTypeInstruction::parseOperands() {
     }
 }
 
-std::string UTypeInstruction::getRd() const {
+const std::string& UTypeInstruction::getRd() const {
     return rd;
 }
 
-std::string UTypeInstruction::getImmediate() const {
+const std::string& UTypeInstruction::getImmediate() const {
     return immediate;
 }
 

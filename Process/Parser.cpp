@@ -76,7 +76,14 @@ bool Parser::isDirective(const std::string& line) {
     if (trimmed.empty()) {
         return false;
     }
-    return (trimmed[0] == '.');
+    if (trimmed[0] == '.') {
+        return true;
+    }
+
+    // Directive keywords written without the leading dot are never real instructions.
+    std::size_t end = trimmed.find_first_of(" \t");
+    std::string word = (end == std::string::npos) ? trimmed : trimmed.substr(0, end);
+    return word == "section" || word == "global" || word == "globl";
 }
 
 int Parser::findInlineComment(const std::string& line) {
@@ -108,17 +115,49 @@ Instruction* Parser::createInstruction(const std::string& line,int line_number) 
     std::string mnemonic = getMnemonic(line);
 
     // R-type instructions
-    if (mnemonic == "add" || mnemonic == "sub" || mnemonic == "xor" || mnemonic == "or" || mnemonic == "and" || mnemonic == "sll" || mnemonic == "srl" || mnemonic == "sra" || mnemonic == "slt" || mnemonic == "sltu") {
+    if (mnemonic == "add" || mnemonic == "sub" || mnemonic == "xor" || mnemonic == "or" || mnemonic == "and" || mnemonic == "sll" || mnemonic == "srl" || mnemonic == "sra" || mnemonic == "slt" || mnemonic == "sltu" ||
+        mnemonic == "addw" || mnemonic == "subw" || mnemonic == "sllw" || mnemonic == "srlw" || mnemonic == "sraw") {
         return new RTypeInstruction(line,line_number);
     }
 
+    // Loads/stores written with a symbol instead of "offset(reg)" are pseudo-instructions:
+    //   lw rd, symbol          sw rd, symbol, rt
+    {
+        const bool isLoad  = (mnemonic == "lb" || mnemonic == "lh" || mnemonic == "lw" || mnemonic == "ld");
+        const bool isStore = (mnemonic == "sb" || mnemonic == "sh" || mnemonic == "sw" || mnemonic == "sd");
+
+        // Floating-point forms with a symbol: "flw rd, symbol, rt" / "fsw rd, symbol, rt"
+        // (rt is the scratch register the address goes through). These are pseudo-instructions too.
+        if (mnemonic == "flw" || mnemonic == "fld" || mnemonic == "fsw" || mnemonic == "fsd") {
+            Instruction fpProbe(line, line_number);
+            const std::vector<std::string>& fpOperands = fpProbe.getOperands();
+
+            if (fpOperands.size() == 3 && fpOperands[1].find('(') == std::string::npos) {
+                return new PseudoInstruction(line,line_number);
+            }
+        }
+
+        if (isLoad || isStore) {
+            Instruction probe(line, line_number);
+            const std::vector<std::string>& operands = probe.getOperands();
+
+            if (isLoad && operands.size() == 2 && operands[1].find('(') == std::string::npos) {
+                return new PseudoInstruction(line,line_number);
+            }
+            if (isStore && operands.size() == 3) {
+                return new PseudoInstruction(line,line_number);
+            }
+        }
+    }
+
     // I-type instructions
-    if (mnemonic == "addi" || mnemonic == "xori" || mnemonic == "ori" || mnemonic == "andi" || mnemonic == "slli" || mnemonic == "srli" || mnemonic == "srai" || mnemonic == "slti" || mnemonic == "sltiu" || mnemonic == "lb" || mnemonic == "lh" || mnemonic == "lw" || mnemonic == "lbu" || mnemonic == "lhu" || mnemonic == "jalr" || mnemonic == "ecall" || mnemonic == "ebreak") {
+    if (mnemonic == "addi" || mnemonic == "xori" || mnemonic == "ori" || mnemonic == "andi" || mnemonic == "slli" || mnemonic == "srli" || mnemonic == "srai" || mnemonic == "slti" || mnemonic == "sltiu" || mnemonic == "lb" || mnemonic == "lh" || mnemonic == "lw" || mnemonic == "lbu" || mnemonic == "lhu" ||
+        mnemonic == "lwu" || mnemonic == "ld" || mnemonic == "addiw" || mnemonic == "slliw" || mnemonic == "srliw" || mnemonic == "sraiw" || mnemonic == "jalr" || mnemonic == "ecall" || mnemonic == "ebreak") {
         return new ITypeInstruction(line,line_number);
     }
 
     // S-type instructions
-    if (mnemonic == "sb" || mnemonic == "sh" || mnemonic == "sw") {
+    if (mnemonic == "sb" || mnemonic == "sh" || mnemonic == "sw" || mnemonic == "sd") {
         return new STypeInstruction(line,line_number);
     }
 
@@ -137,9 +176,11 @@ Instruction* Parser::createInstruction(const std::string& line,int line_number) 
         return new JTypeInstruction(line,line_number);
     }
 
-    // Atomic instructions (lr.w, sc.w, amo*.w, with optional .aq / .rl / .aqrl)
+    // Atomic instructions (lr/sc/amo*, word and doubleword, with optional .aq / .rl / .aqrl)
     if (startsWith(mnemonic, "lr.w") || startsWith(mnemonic, "sc.w") ||
-        (startsWith(mnemonic, "amo") && mnemonic.find(".w") != std::string::npos)) {
+        startsWith(mnemonic, "lr.d") || startsWith(mnemonic, "sc.d") ||
+        (startsWith(mnemonic, "amo") &&
+         (mnemonic.find(".w") != std::string::npos || mnemonic.find(".d") != std::string::npos))) {
         return new AtomicInstruction(line,line_number);
     }
 
@@ -162,7 +203,7 @@ Instruction* Parser::createInstruction(const std::string& line,int line_number) 
     }
 
     // Pseudo instructions
-    if (mnemonic == "nop" || mnemonic == "li" || mnemonic == "mv" || mnemonic == "not" || mnemonic == "neg" || mnemonic == "negw" || mnemonic == "sext.w" || mnemonic == "seqz" || mnemonic == "snez" || mnemonic == "sltz" || mnemonic == "sgtz" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt" || mnemonic == "ble" || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "j" || mnemonic == "jr" || mnemonic == "ret" || mnemonic == "call" || mnemonic == "tail" || mnemonic == "la") {
+    if (mnemonic == "nop" || mnemonic == "li" || mnemonic == "mv" || mnemonic == "not" || mnemonic == "neg" || mnemonic == "negw" || mnemonic == "sext.w" || mnemonic == "seqz" || mnemonic == "snez" || mnemonic == "sltz" || mnemonic == "sgtz" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt" || mnemonic == "ble" || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "j" || mnemonic == "jr" || mnemonic == "ret" || mnemonic == "call" || mnemonic == "tail" || mnemonic == "la" || mnemonic == "lla") {
         return new PseudoInstruction(line,line_number);
     }
 
@@ -170,8 +211,7 @@ Instruction* Parser::createInstruction(const std::string& line,int line_number) 
     return new Instruction(line,line_number);
 }
 
-void Parser::parse()
-{
+void Parser::parse() {
     std::ifstream file(file_path);
 
     if (!file.is_open()) {
@@ -299,8 +339,8 @@ void Parser::parse()
 
 void Parser::setControlFlowInfo(Instruction* instruction) {
 
-    std::string mnemonic = instruction->getMnemonic();
-    std::vector<std::string> operands = instruction->getOperands();
+    const std::string& mnemonic = instruction->getMnemonic();
+    const std::vector<std::string>& operands = instruction->getOperands();
 
     // B-TYPE (target is 3rd operand)
     if (mnemonic == "beq" || mnemonic == "bne" || mnemonic == "blt" || mnemonic == "bge" || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "bgt" || mnemonic == "ble" || mnemonic == "bgtu" || mnemonic == "bleu") {
@@ -462,7 +502,8 @@ void Parser::setControlFlowInfo(Instruction* instruction) {
         return;
     }
 }
-std::vector<AssemblyLine*> Parser::getLines() const {
+
+const std::vector<AssemblyLine*>& Parser::getLines() const {
     return lines;
 }
 

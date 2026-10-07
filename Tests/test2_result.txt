@@ -1,4 +1,4 @@
-Total lines: 302
+Total parsed lines : 302
 
 Directive                 : LineNumber-1       Line - ".data"
 Directive                 : LineNumber-2       Line - ".align 3"
@@ -319,7 +319,7 @@ JTypeInstruction          : LineNumber-136     Line - "jal ra, func_b"
     Destination : ra
     Sources     : -
 JTypeInstruction          : LineNumber-137     Line - "jal func_c"
-    Destination : -
+    Destination : ra
     Sources     : -
 PseudoInstruction         : LineNumber-138     Line - "la t0, func_d"
     Destination : t0
@@ -331,8 +331,8 @@ PseudoInstruction         : LineNumber-140     Line - "la t0, func_e"
     Destination : t0
     Sources     : -
 ITypeInstruction          : LineNumber-141     Line - "jalr t0"
-    Destination : -
-    Sources     : -
+    Destination : ra
+    Sources     : t0
 PseudoInstruction         : LineNumber-142     Line - "la t0, func_f"
     Destination : t0
     Sources     : -

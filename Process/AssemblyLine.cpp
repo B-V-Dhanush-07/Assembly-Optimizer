@@ -6,7 +6,7 @@ AssemblyLine::AssemblyLine(const string& line, int line_number) : raw_line(line)
 
 AssemblyLine::~AssemblyLine() {}
 
-string AssemblyLine::getRawLine() const {
+const string& AssemblyLine::getRawLine() const {
     return raw_line;
 }
 

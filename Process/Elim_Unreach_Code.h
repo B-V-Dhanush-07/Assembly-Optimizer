@@ -8,9 +8,7 @@
 class Elim_Unreach_Code {
 private:
     ControlFlowGraph& cfg;
-
-    bool No_Path(BasicBlock* entry, BasicBlock* block);
-
+    
     void printBlockInfo(BasicBlock* block);
     void delete_block(BasicBlock* block);
 

@@ -16,8 +16,8 @@ public:
 
     ~JTypeInstruction() override;
 
-    std::string getRd() const;
-    std::string getTargetLabel() const;
+    const std::string& getRd() const;
+    const std::string& getTargetLabel() const;
 
     void printLineInfo() const override;
 

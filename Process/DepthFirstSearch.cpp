@@ -48,7 +48,7 @@ void DepthFirstSearch::runOverCFG(ControlFlowGraph& cfg) {
         return;
     }
 
-    BasicBlock* entry = blocks[0];
+    BasicBlock* entry = cfg.getEntry();
 
     dfs(entry);
 
@@ -87,12 +87,14 @@ void DepthFirstSearch::runReachability(ControlFlowGraph& cfg) {
         return;
     }
 
-    BasicBlock* entry = blocks[0];
+    BasicBlock* entry = cfg.getEntry();
 
     dfs(entry);
+
+    reversePostorder.assign(postorder.rbegin(), postorder.rend());
 }
 
-void DepthFirstSearch::dfsEBB(BasicBlock* block, const std::set<BasicBlock*>& ebbBlocks) {
+void DepthFirstSearch::dfsEBB(BasicBlock* block, const BlockSet& ebbBlocks) {
 
     if (block == nullptr) {
         return;
@@ -141,7 +143,7 @@ void DepthFirstSearch::runOverEBB(const ExtendedBasicBlock& ebb) {
         return;
     }
 
-    const std::set<BasicBlock*>& ebbBlocks = ebb.getBlocks();
+    const BlockSet& ebbBlocks = ebb.getBlocks();
     dfsEBB(leader, ebbBlocks);
     
     reversePostorder.assign(postorder.rbegin(), postorder.rend());
@@ -164,15 +166,17 @@ const std::vector<BasicBlock*>& DepthFirstSearch::getReversePostorder() const {
 
 int DepthFirstSearch::getPre(BasicBlock* block) const {
     auto it = pre.find(block);
-    if (it == pre.end())
+    if (it == pre.end()){
         return -1;
+    }
     return it->second;
 }
 
 
 int DepthFirstSearch::getPost(BasicBlock* block) const {
     auto it = post.find(block);
-    if (it == post.end())
+    if (it == post.end()){
         return -1;
+    }
     return it->second;
 }

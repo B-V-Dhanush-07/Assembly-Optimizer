@@ -18,7 +18,7 @@ std::string Label::findName() {
     return raw_line.substr(0, colon_position);
 }
 
-std::string Label::getName() const {
+const std::string& Label::getName() const {
     return name;
 }
 

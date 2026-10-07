@@ -20,35 +20,43 @@ std::string Directive::findName() {
 std::vector<std::string> Directive::findArguments() {
     std::vector<std::string> args;
     std::size_t space_position = raw_line.find_first_of(" \t");
-    if (space_position == std::string::npos){
+
+    if (space_position == std::string::npos) {
         return args;
     }
+
     std::string argument_part = raw_line.substr(space_position + 1);
-    std::size_t start = 0;
-    while (start < argument_part.length()) {
-        std::size_t comma_position = argument_part.find(',', start);
-        if (comma_position == std::string::npos){
-            std::string argument = argument_part.substr(start);
-            if (!argument.empty()){
+    std::string argument;
+    bool insideQuotes = false;
+
+    for (char ch : argument_part) {
+        if (ch == '"') {
+            insideQuotes = !insideQuotes;
+            argument += ch;
+        }
+        else if (ch == ',' && !insideQuotes) {
+            if (!argument.empty()) {
                 args.push_back(argument);
             }
-            break;
+            argument.clear();
         }
-        std::string argument = argument_part.substr(start, comma_position - start);
+        else {
+            argument += ch;
+        }
+    }
 
-        if (!argument.empty()){
-            args.push_back(argument);
-        }
-        start = comma_position + 1;
+    // Add the final argument
+    if (!argument.empty()) {
+        args.push_back(argument);
     }
     return args;
 }
 
-std::string Directive::getName() const {
+const std::string& Directive::getName() const {
     return name;
 }
 
-std::vector<std::string> Directive::getArguments() const {
+const std::vector<std::string>& Directive::getArguments() const {
     return arguments;
 }
 

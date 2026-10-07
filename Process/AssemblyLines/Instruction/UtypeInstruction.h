@@ -16,8 +16,8 @@ public:
 
     ~UTypeInstruction() override;
 
-    std::string getRd() const;
-    std::string getImmediate() const;
+    const std::string& getRd() const;
+    const std::string& getImmediate() const;
 
     void printLineInfo() const override;
 

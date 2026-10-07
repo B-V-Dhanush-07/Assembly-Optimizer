@@ -16,6 +16,6 @@ BasicBlock* ExtendedBasicBlock::getLeader() const {
     return leader;
 }
 
-const std::set<BasicBlock*>& ExtendedBasicBlock::getBlocks() const {
+const BlockSet& ExtendedBasicBlock::getBlocks() const {
     return blocks;
 }

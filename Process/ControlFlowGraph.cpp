@@ -2,9 +2,35 @@
 #include "AssemblyLines/Instruction.h"
 #include "AssemblyLines/Label.h"
 #include <algorithm>
+#include <map>
+#include <set>
 
 ControlFlowGraph::ControlFlowGraph(const std::vector<BasicBlock*>& blocks) {
     this->blocks = blocks;
+    this->entry = nullptr;
+    chooseEntry();
+}
+
+void ControlFlowGraph::chooseEntry() {
+    entry = nullptr;
+
+    if (blocks.empty()) {
+        return;
+    }
+
+    entry = findBlockByLabel("_start");
+
+    if (entry == nullptr) {
+        entry = findBlockByLabel("main");
+    }
+
+    if (entry == nullptr) {
+        entry = blocks[0];
+    }
+}
+
+BasicBlock* ControlFlowGraph::getEntry() const {
+    return entry;
 }
 
 BasicBlock* ControlFlowGraph::findBlockByLabel(
@@ -40,13 +66,13 @@ void ControlFlowGraph::build() {
 
     for (BasicBlock* block : blocks) {
         for (Instruction* instruction : block->getInstructions()) {
-            std::string mnemonic = instruction->getMnemonic();
+            const std::string& mnemonic = instruction->getMnemonic();
 
             if (mnemonic != "la" && mnemonic != "lla") {
                 continue;
             }
 
-            std::vector<std::string> operands = instruction->getOperands();
+            const std::vector<std::string>& operands = instruction->getOperands();
 
             if (operands.size() < 2) {
                 continue;
@@ -54,72 +80,141 @@ void ControlFlowGraph::build() {
 
             BasicBlock* target = findBlockByLabel(operands[1]);
 
-            if (target != nullptr &&
-                std::find(addressTaken.begin(), addressTaken.end(), target) == addressTaken.end()) {
+            if (target != nullptr && std::find(addressTaken.begin(), addressTaken.end(), target) == addressTaken.end()) {
                 addressTaken.push_back(target);
             }
         }
     }
 
+    // Edges that stay inside one function (everything except the call edge itself;
+    // a call is followed by its fall-through edge, i.e. "the callee returned").
+    // Used later to find which return instructions belong to which callee.
+    std::map<BasicBlock*, std::vector<BasicBlock*>> intraEdges;
+
+    auto addIntraEdge = [&](BasicBlock* from, BasicBlock* to) {
+        addEdge(from, to);
+        intraEdges[from].push_back(to);
+    };
+
+    // Every call: which block it enters, and which block execution resumes in.
+    struct CallSite {
+        BasicBlock* callee;
+        BasicBlock* returnSite;
+    };
+    
+    std::vector<CallSite> callSites;
+
     for (size_t i = 0; i < blocks.size(); i++) {
         BasicBlock* currentBlock = blocks[i];
 
-        const std::vector<Instruction*> instructions = currentBlock->getInstructions();
+        const std::vector<Instruction*>& instructions = currentBlock->getInstructions();
 
         if (instructions.empty()) {
             continue;
         }
 
         Instruction* lastInstruction = instructions.back();
+        BasicBlock* nextBlock = (i + 1 < blocks.size()) ? blocks[i + 1] : nullptr;
 
-        //Return instruction
+        //Return instruction (return edges are added after this loop)
         if (lastInstruction->getIsReturn()) {
             continue;
         }
 
         //Jump instruction,
         if (lastInstruction->getIsJump()) {
-            std::string target = lastInstruction->getJumpTarget();
+            // A call comes back to the instruction after it
+            bool isCall = lastInstruction->getIsCall();
+
+            std::vector<BasicBlock*> targets;
+            const std::string& target = lastInstruction->getJumpTarget();
+
             if (!target.empty()) {
                 BasicBlock* targetBlock = findBlockByLabel(target);
 
                 if (targetBlock != nullptr) {
-                    addEdge(currentBlock, targetBlock);
+                    targets.push_back(targetBlock);
                 }
-            } else {
+            } 
+            else {
                 // Indirect jump/call: destination is in a register
-                for (BasicBlock* candidate : addressTaken) {
-                    addEdge(currentBlock, candidate);
+                targets = addressTaken;
+            }
+
+            for (BasicBlock* targetBlock : targets) {
+                if (isCall) {
+                    addEdge(currentBlock, targetBlock);
+
+                    if (nextBlock != nullptr) {
+                        callSites.push_back({targetBlock, nextBlock});
+                    }
+                } 
+                else {
+                    addIntraEdge(currentBlock, targetBlock);
                 }
             }
 
             //Conditional Jumps
-            std::string mnemonic = lastInstruction->getMnemonic();
+            const std::string& mnemonic = lastInstruction->getMnemonic();
 
             bool isConditionalBranch = (mnemonic == "beq"  || mnemonic == "bne"  || mnemonic == "blt"  || mnemonic == "bge"  || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt"  || mnemonic == "ble"  || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "c.beqz" || mnemonic == "c.bnez");
 
-            // A call comes back to the instruction after it
-            bool isCall = lastInstruction->getIsCall();
-
-            if ((isConditionalBranch || isCall) && i + 1 < blocks.size()) {
-                addEdge(currentBlock, blocks[i + 1]);
+            if ((isConditionalBranch || isCall) && nextBlock != nullptr) {
+                addIntraEdge(currentBlock, nextBlock);
             }
             continue;
         }
 
         //Normal instruction:
-        if (i + 1 < blocks.size()) {
-            addEdge(currentBlock, blocks[i + 1]);
+        if (nextBlock != nullptr) {
+            addIntraEdge(currentBlock, nextBlock);
+        }
+    }
+
+    // Return edges: a "ret" goes back to the block after every call that can reach it.
+    // For each call, walk the callee without following call edges, and connect every
+    // return found to that call's return site.
+    for (const CallSite& callSite : callSites) {
+        std::set<BasicBlock*> seen;
+        std::vector<BasicBlock*> worklist;
+
+        seen.insert(callSite.callee);
+        worklist.push_back(callSite.callee);
+    
+        while (!worklist.empty()) {
+            BasicBlock* current = worklist.back();
+            worklist.pop_back();
+
+            const std::vector<Instruction*>& instructions = current->getInstructions();
+
+            if (!instructions.empty()) {
+                Instruction* last = instructions.back();
+                const std::string& mnemonic = last->getMnemonic();
+
+                // ecall/ebreak end the block but do not return to a caller
+                bool isRealReturn = last->getIsReturn() && mnemonic != "ecall" && mnemonic != "ebreak" && mnemonic != "c.ebreak";
+
+                if (isRealReturn) {
+                    addEdge(current, callSite.returnSite);
+                }
+            }
+
+            for (BasicBlock* next : intraEdges[current]) {
+                if (seen.insert(next).second) {
+                    worklist.push_back(next);
+                }
+            }
         }
     }
 }
 
-std::vector<BasicBlock*> ControlFlowGraph::getBlocks() const {
+const std::vector<BasicBlock*>& ControlFlowGraph::getBlocks() const {
     return blocks;
 }
 
 void ControlFlowGraph::removeBlock(BasicBlock* block) {
-    if (block == nullptr) {
+    // The entry block can never be removed.
+    if (block == nullptr || block == entry) {
         return;
     }
 
@@ -134,6 +229,8 @@ void ControlFlowGraph::removeBlock(BasicBlock* block) {
             successor->removePredecessor(block);
         }
     }
+
+    block->clearEdges();
 
     auto it = std::find(blocks.begin(), blocks.end(), block);
 

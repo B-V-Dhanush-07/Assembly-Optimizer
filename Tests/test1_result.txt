@@ -1,593 +1,97 @@
-Total lines: 302
+Total parsed lines : 72
 
 ========================================
              BASIC BLOCKS
 ========================================
 
 B0
-Instructions: addi lui auipc la la lw lw lb lbu lh lhu sw sh sb sw lw addi lw add sub sll slt sltu xor srl sra or and addi slti sltiu xori ori andi slli srli srai addi addi beq 
+Instructions: slli ret 
 
 B1
-Instructions: nop 
+Instructions: addi ret 
 
 B2
-Instructions: bne 
+Instructions: addi sd jal 
 
 B3
-Instructions: nop 
+Instructions: jal 
 
 B4
-Instructions: blt 
+Instructions: ld addi ret 
 
 B5
-Instructions: nop 
+Instructions: addi sd li jal 
 
 B6
-Instructions: bge 
-
-B7
-Instructions: nop 
-
-B8
-Instructions: bltu 
-
-B9
-Instructions: nop 
-
-B10
-Instructions: bgeu 
-
-B11
-Instructions: nop 
-
-B12
-Instructions: nop li li li mv not neg negw sext.w seqz snez sltz sgtz bgt 
-
-B13
-Instructions: nop 
-
-B14
-Instructions: ble 
-
-B15
-Instructions: nop 
-
-B16
-Instructions: bgtu 
-
-B17
-Instructions: nop 
-
-B18
-Instructions: bleu 
-
-B19
-Instructions: nop 
-
-B20
-Instructions: beqz 
-
-B21
-Instructions: nop 
-
-B22
-Instructions: bnez 
-
-B23
-Instructions: nop 
-
-B24
-Instructions: blez 
-
-B25
-Instructions: nop 
-
-B26
-Instructions: bgez 
-
-B27
-Instructions: nop 
-
-B28
-Instructions: bltz 
-
-B29
-Instructions: nop 
-
-B30
-Instructions: bgtz 
-
-B31
-Instructions: nop 
-
-B32
-Instructions: li 
-
-B33
-Instructions: addi bnez 
-
-B34
-Instructions: call 
-
-B35
-Instructions: jal 
-
-B36
-Instructions: jal 
-
-B37
-Instructions: la jalr 
-
-B38
-Instructions: la jalr 
-
-B39
-Instructions: la jalr 
-
-B40
-Instructions: la jr 
-
-B41
-Instructions: tail 
-
-B42
-Instructions: li li mul mulh mulhsu mulhu div divu rem remu la li lr.w sc.w amoswap.w amoadd.w amoand.w amoor.w amoxor.w amomax.w amomin.w fence la flw flw flw fadd.s fsub.s fmul.s fdiv.s fsqrt.s fmadd.s fmsub.s fnmadd.s fnmsub.s fsgnj.s fsgnjn.s fsgnjx.s fmin.s fmax.s fcvt.w.s fcvt.wu.s fcvt.s.w fcvt.s.wu fmv.x.w fmv.w.x feq.s flt.s fle.s fclass.s fmv.s fabs.s fneg.s la fsw fsw la c.nop c.li c.li c.lui c.addi c.addi16sp c.addi16sp c.addi4spn c.mv c.add c.sub c.and c.or c.xor c.andi c.slli c.srli c.srai c.swsp c.lwsp c.sw c.lw c.beqz 
-
-B43
-Instructions: c.bnez 
-
-B44
-Instructions: c.beqz 
-
-B45
-Instructions: c.j 
-
-B46
-Instructions: la c.jalr 
-
-B47
-Instructions: addi j 
-
-B48
-Instructions: addi ret 
-
-B49
-Instructions: addi jr 
-
-B50
-Instructions: addi ret 
-
-B51
-Instructions: addi ret 
-
-B52
-Instructions: addi ret 
-
-B53
-Instructions: addi ret 
-
-B54
-Instructions: addi j 
-
-B55
-Instructions: addi j 
-
-B56
-Instructions: c.addi c.jr 
-
-B57
-Instructions: addi c.ebreak 
-
-B58
-Instructions: addi ecall 
+Instructions: ld addi ret 
 
 ========================================
                 CFG
 ========================================
 
 B0
-  Successors: B2 B1 
-  Predecessors: 
-
-B1
-  Successors: B2 
-  Predecessors: B0 
-
-B2
-  Successors: B4 B3 
-  Predecessors: B0 B1 
-
-B3
-  Successors: B4 
+  Successors: B3 
   Predecessors: B2 
 
+B1
+  Successors: B4 
+  Predecessors: B3 
+
+B2
+  Successors: B0 B3 
+  Predecessors: B5 
+
+B3
+  Successors: B1 B4 
+  Predecessors: B2 B0 
+
 B4
-  Successors: B6 B5 
-  Predecessors: B2 B3 
+  Successors: B6 
+  Predecessors: B3 B1 
 
 B5
-  Successors: B6 
-  Predecessors: B4 
-
-B6
-  Successors: B8 B7 
-  Predecessors: B4 B5 
-
-B7
-  Successors: B8 
-  Predecessors: B6 
-
-B8
-  Successors: B10 B9 
-  Predecessors: B6 B7 
-
-B9
-  Successors: B10 
-  Predecessors: B8 
-
-B10
-  Successors: B12 B11 
-  Predecessors: B8 B9 
-
-B11
-  Successors: B12 
-  Predecessors: B10 
-
-B12
-  Successors: B14 B13 
-  Predecessors: B10 B11 
-
-B13
-  Successors: B14 
-  Predecessors: B12 
-
-B14
-  Successors: B16 B15 
-  Predecessors: B12 B13 
-
-B15
-  Successors: B16 
-  Predecessors: B14 
-
-B16
-  Successors: B18 B17 
-  Predecessors: B14 B15 
-
-B17
-  Successors: B18 
-  Predecessors: B16 
-
-B18
-  Successors: B20 B19 
-  Predecessors: B16 B17 
-
-B19
-  Successors: B20 
-  Predecessors: B18 
-
-B20
-  Successors: B22 B21 
-  Predecessors: B18 B19 
-
-B21
-  Successors: B22 
-  Predecessors: B20 
-
-B22
-  Successors: B24 B23 
-  Predecessors: B20 B21 
-
-B23
-  Successors: B24 
-  Predecessors: B22 
-
-B24
-  Successors: B26 B25 
-  Predecessors: B22 B23 
-
-B25
-  Successors: B26 
-  Predecessors: B24 
-
-B26
-  Successors: B28 B27 
-  Predecessors: B24 B25 
-
-B27
-  Successors: B28 
-  Predecessors: B26 
-
-B28
-  Successors: B30 B29 
-  Predecessors: B26 B27 
-
-B29
-  Successors: B30 
-  Predecessors: B28 
-
-B30
-  Successors: B32 B31 
-  Predecessors: B28 B29 
-
-B31
-  Successors: B32 
-  Predecessors: B30 
-
-B32
-  Successors: B33 
-  Predecessors: B30 B31 
-
-B33
-  Successors: B33 B34 
-  Predecessors: B32 B33 
-
-B34
-  Successors: B48 B35 
-  Predecessors: B33 
-
-B35
-  Successors: B49 B36 
-  Predecessors: B34 
-
-B36
-  Successors: B50 B37 
-  Predecessors: B35 
-
-B37
-  Successors: B51 B52 B53 B54 B56 B38 
-  Predecessors: B36 
-
-B38
-  Successors: B51 B52 B53 B54 B56 B39 
-  Predecessors: B37 
-
-B39
-  Successors: B51 B52 B53 B54 B56 B40 
-  Predecessors: B38 
-
-B40
-  Successors: B51 B52 B53 B54 B56 
-  Predecessors: B39 
-
-B41
-  Successors: B55 
-  Predecessors: B54 
-
-B42
-  Successors: B43 
-  Predecessors: B55 
-
-B43
-  Successors: B44 
-  Predecessors: B42 
-
-B44
-  Successors: B45 
-  Predecessors: B43 
-
-B45
-  Successors: B46 
-  Predecessors: B44 
-
-B46
-  Successors: B51 B52 B53 B54 B56 B47 
-  Predecessors: B45 
-
-B47
-  Successors: B58 
-  Predecessors: B46 
-
-B48
-  Successors: 
-  Predecessors: B34 
-
-B49
-  Successors: 
-  Predecessors: B35 
-
-B50
-  Successors: 
-  Predecessors: B36 
-
-B51
-  Successors: 
-  Predecessors: B37 B38 B39 B40 B46 
-
-B52
-  Successors: 
-  Predecessors: B37 B38 B39 B40 B46 
-
-B53
-  Successors: 
-  Predecessors: B37 B38 B39 B40 B46 
-
-B54
-  Successors: B41 
-  Predecessors: B37 B38 B39 B40 B46 
-
-B55
-  Successors: B42 
-  Predecessors: B41 
-
-B56
-  Successors: 
-  Predecessors: B37 B38 B39 B40 B46 
-
-B57
-  Successors: 
+  Successors: B2 B6 
   Predecessors: 
 
-B58
+B6
   Successors: 
-  Predecessors: B47 
+  Predecessors: B5 B4 
 
 ========================================
           DFS OVER CFG
 ========================================
-Preorder: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B48 B35 B49 B36 B50 B37 B51 B52 B53 B54 B41 B55 B42 B43 B44 B45 B46 B56 B47 B58 B38 B39 B40 B31 B29 B27 B25 B23 B21 B19 B17 B15 B13 B11 B9 B7 B5 B3 B1 B57 
-Postorder: B48 B49 B50 B51 B52 B53 B56 B58 B47 B46 B45 B44 B43 B42 B55 B41 B54 B40 B39 B38 B37 B36 B35 B34 B33 B32 B31 B30 B29 B28 B27 B26 B25 B24 B23 B22 B21 B20 B19 B18 B17 B16 B15 B14 B13 B12 B11 B10 B9 B8 B7 B6 B5 B4 B3 B2 B1 B0 B57 
-Reverse Postorder: B0 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B54 B41 B55 B42 B43 B44 B45 B46 B47 B58 B56 B53 B52 B51 B50 B49 B48 B57 
+Preorder: B5 B2 B0 B3 B1 B4 B6 
+Postorder: B6 B4 B1 B3 B0 B2 B5 
+Reverse Postorder: B5 B2 B0 B3 B1 B4 B6 
 
 Pre/Post numbers:
-B0 : pre = 0, post = 57
-B1 : pre = 57, post = 56
-B2 : pre = 1, post = 55
-B3 : pre = 56, post = 54
-B4 : pre = 2, post = 53
-B5 : pre = 55, post = 52
-B6 : pre = 3, post = 51
-B7 : pre = 54, post = 50
-B8 : pre = 4, post = 49
-B9 : pre = 53, post = 48
-B10 : pre = 5, post = 47
-B11 : pre = 52, post = 46
-B12 : pre = 6, post = 45
-B13 : pre = 51, post = 44
-B14 : pre = 7, post = 43
-B15 : pre = 50, post = 42
-B16 : pre = 8, post = 41
-B17 : pre = 49, post = 40
-B18 : pre = 9, post = 39
-B19 : pre = 48, post = 38
-B20 : pre = 10, post = 37
-B21 : pre = 47, post = 36
-B22 : pre = 11, post = 35
-B23 : pre = 46, post = 34
-B24 : pre = 12, post = 33
-B25 : pre = 45, post = 32
-B26 : pre = 13, post = 31
-B27 : pre = 44, post = 30
-B28 : pre = 14, post = 29
-B29 : pre = 43, post = 28
-B30 : pre = 15, post = 27
-B31 : pre = 42, post = 26
-B32 : pre = 16, post = 25
-B33 : pre = 17, post = 24
-B34 : pre = 18, post = 23
-B35 : pre = 20, post = 22
-B36 : pre = 22, post = 21
-B37 : pre = 24, post = 20
-B38 : pre = 39, post = 19
-B39 : pre = 40, post = 18
-B40 : pre = 41, post = 17
-B41 : pre = 29, post = 15
-B42 : pre = 31, post = 13
-B43 : pre = 32, post = 12
-B44 : pre = 33, post = 11
-B45 : pre = 34, post = 10
-B46 : pre = 35, post = 9
-B47 : pre = 37, post = 8
-B48 : pre = 19, post = 0
-B49 : pre = 21, post = 1
-B50 : pre = 23, post = 2
-B51 : pre = 25, post = 3
-B52 : pre = 26, post = 4
-B53 : pre = 27, post = 5
-B54 : pre = 28, post = 16
-B55 : pre = 30, post = 14
-B56 : pre = 36, post = 6
-B57 : pre = 58, post = 58
-B58 : pre = 38, post = 7
+B0 : pre = 2, post = 4
+B1 : pre = 4, post = 2
+B2 : pre = 1, post = 5
+B3 : pre = 3, post = 3
+B4 : pre = 5, post = 1
+B5 : pre = 0, post = 6
+B6 : pre = 6, post = 0
 
 ========================================
        EXTENDED BASIC BLOCKS
 ========================================
 
 EBB 0
-Root: B0
-Blocks: B0 B1 
+Root: B5
+Blocks: B0 B2 B5 
 
 EBB 1
-Root: B2
-Blocks: B2 B3 
+Root: B3
+Blocks: B1 B3 
 
 EBB 2
 Root: B4
-Blocks: B4 B5 
+Blocks: B4 
 
 EBB 3
 Root: B6
-Blocks: B6 B7 
-
-EBB 4
-Root: B8
-Blocks: B8 B9 
-
-EBB 5
-Root: B10
-Blocks: B10 B11 
-
-EBB 6
-Root: B12
-Blocks: B12 B13 
-
-EBB 7
-Root: B14
-Blocks: B14 B15 
-
-EBB 8
-Root: B16
-Blocks: B16 B17 
-
-EBB 9
-Root: B18
-Blocks: B18 B19 
-
-EBB 10
-Root: B20
-Blocks: B20 B21 
-
-EBB 11
-Root: B22
-Blocks: B22 B23 
-
-EBB 12
-Root: B24
-Blocks: B24 B25 
-
-EBB 13
-Root: B26
-Blocks: B26 B27 
-
-EBB 14
-Root: B28
-Blocks: B28 B29 
-
-EBB 15
-Root: B30
-Blocks: B30 B31 
-
-EBB 16
-Root: B32
-Blocks: B32 
-
-EBB 17
-Root: B33
-Blocks: B33 B34 B35 B36 B37 B38 B39 B40 B48 B49 B50 
-
-EBB 18
-Root: B51
-Blocks: B51 
-
-EBB 19
-Root: B52
-Blocks: B52 
-
-EBB 20
-Root: B53
-Blocks: B53 
-
-EBB 21
-Root: B54
-Blocks: B41 B42 B43 B44 B45 B46 B47 B54 B55 B58 
-
-EBB 22
-Root: B56
-Blocks: B56 
-
-EBB 23
-Root: B57
-Blocks: B57 
+Blocks: B6 
 
 ========================================
           DFS OVER EACH EBB
@@ -595,923 +99,149 @@ Blocks: B57
 
 ----------------------------------------
 EBB 0
-Root: B0
-Blocks: B0 B1 
-Preorder: B0 B1 
-Postorder: B1 B0 
-Reverse Postorder: B0 B1 
+Root: B5
+Blocks: B0 B2 B5 
+Preorder: B5 B2 B0 
+Postorder: B0 B2 B5 
+Reverse Postorder: B5 B2 B0 
 Pre/Post numbers:
-B0 : pre = 0, post = 1
-B1 : pre = 1, post = 0
+B0 : pre = 2, post = 0
+B2 : pre = 1, post = 1
+B5 : pre = 0, post = 2
 
 ----------------------------------------
 EBB 1
-Root: B2
-Blocks: B2 B3 
-Preorder: B2 B3 
-Postorder: B3 B2 
-Reverse Postorder: B2 B3 
+Root: B3
+Blocks: B1 B3 
+Preorder: B3 B1 
+Postorder: B1 B3 
+Reverse Postorder: B3 B1 
 Pre/Post numbers:
-B2 : pre = 0, post = 1
-B3 : pre = 1, post = 0
+B1 : pre = 1, post = 0
+B3 : pre = 0, post = 1
 
 ----------------------------------------
 EBB 2
 Root: B4
-Blocks: B4 B5 
-Preorder: B4 B5 
-Postorder: B5 B4 
-Reverse Postorder: B4 B5 
+Blocks: B4 
+Preorder: B4 
+Postorder: B4 
+Reverse Postorder: B4 
 Pre/Post numbers:
-B4 : pre = 0, post = 1
-B5 : pre = 1, post = 0
+B4 : pre = 0, post = 0
 
 ----------------------------------------
 EBB 3
 Root: B6
-Blocks: B6 B7 
-Preorder: B6 B7 
-Postorder: B7 B6 
-Reverse Postorder: B6 B7 
+Blocks: B6 
+Preorder: B6 
+Postorder: B6 
+Reverse Postorder: B6 
 Pre/Post numbers:
-B6 : pre = 0, post = 1
-B7 : pre = 1, post = 0
-
-----------------------------------------
-EBB 4
-Root: B8
-Blocks: B8 B9 
-Preorder: B8 B9 
-Postorder: B9 B8 
-Reverse Postorder: B8 B9 
-Pre/Post numbers:
-B8 : pre = 0, post = 1
-B9 : pre = 1, post = 0
-
-----------------------------------------
-EBB 5
-Root: B10
-Blocks: B10 B11 
-Preorder: B10 B11 
-Postorder: B11 B10 
-Reverse Postorder: B10 B11 
-Pre/Post numbers:
-B10 : pre = 0, post = 1
-B11 : pre = 1, post = 0
-
-----------------------------------------
-EBB 6
-Root: B12
-Blocks: B12 B13 
-Preorder: B12 B13 
-Postorder: B13 B12 
-Reverse Postorder: B12 B13 
-Pre/Post numbers:
-B12 : pre = 0, post = 1
-B13 : pre = 1, post = 0
-
-----------------------------------------
-EBB 7
-Root: B14
-Blocks: B14 B15 
-Preorder: B14 B15 
-Postorder: B15 B14 
-Reverse Postorder: B14 B15 
-Pre/Post numbers:
-B14 : pre = 0, post = 1
-B15 : pre = 1, post = 0
-
-----------------------------------------
-EBB 8
-Root: B16
-Blocks: B16 B17 
-Preorder: B16 B17 
-Postorder: B17 B16 
-Reverse Postorder: B16 B17 
-Pre/Post numbers:
-B16 : pre = 0, post = 1
-B17 : pre = 1, post = 0
-
-----------------------------------------
-EBB 9
-Root: B18
-Blocks: B18 B19 
-Preorder: B18 B19 
-Postorder: B19 B18 
-Reverse Postorder: B18 B19 
-Pre/Post numbers:
-B18 : pre = 0, post = 1
-B19 : pre = 1, post = 0
-
-----------------------------------------
-EBB 10
-Root: B20
-Blocks: B20 B21 
-Preorder: B20 B21 
-Postorder: B21 B20 
-Reverse Postorder: B20 B21 
-Pre/Post numbers:
-B20 : pre = 0, post = 1
-B21 : pre = 1, post = 0
-
-----------------------------------------
-EBB 11
-Root: B22
-Blocks: B22 B23 
-Preorder: B22 B23 
-Postorder: B23 B22 
-Reverse Postorder: B22 B23 
-Pre/Post numbers:
-B22 : pre = 0, post = 1
-B23 : pre = 1, post = 0
-
-----------------------------------------
-EBB 12
-Root: B24
-Blocks: B24 B25 
-Preorder: B24 B25 
-Postorder: B25 B24 
-Reverse Postorder: B24 B25 
-Pre/Post numbers:
-B24 : pre = 0, post = 1
-B25 : pre = 1, post = 0
-
-----------------------------------------
-EBB 13
-Root: B26
-Blocks: B26 B27 
-Preorder: B26 B27 
-Postorder: B27 B26 
-Reverse Postorder: B26 B27 
-Pre/Post numbers:
-B26 : pre = 0, post = 1
-B27 : pre = 1, post = 0
-
-----------------------------------------
-EBB 14
-Root: B28
-Blocks: B28 B29 
-Preorder: B28 B29 
-Postorder: B29 B28 
-Reverse Postorder: B28 B29 
-Pre/Post numbers:
-B28 : pre = 0, post = 1
-B29 : pre = 1, post = 0
-
-----------------------------------------
-EBB 15
-Root: B30
-Blocks: B30 B31 
-Preorder: B30 B31 
-Postorder: B31 B30 
-Reverse Postorder: B30 B31 
-Pre/Post numbers:
-B30 : pre = 0, post = 1
-B31 : pre = 1, post = 0
-
-----------------------------------------
-EBB 16
-Root: B32
-Blocks: B32 
-Preorder: B32 
-Postorder: B32 
-Reverse Postorder: B32 
-Pre/Post numbers:
-B32 : pre = 0, post = 0
-
-----------------------------------------
-EBB 17
-Root: B33
-Blocks: B33 B34 B35 B36 B37 B38 B39 B40 B48 B49 B50 
-Preorder: B33 B34 B48 B35 B49 B36 B50 B37 B38 B39 B40 
-Postorder: B48 B49 B50 B40 B39 B38 B37 B36 B35 B34 B33 
-Reverse Postorder: B33 B34 B35 B36 B37 B38 B39 B40 B50 B49 B48 
-Pre/Post numbers:
-B33 : pre = 0, post = 10
-B34 : pre = 1, post = 9
-B35 : pre = 3, post = 8
-B36 : pre = 5, post = 7
-B37 : pre = 7, post = 6
-B38 : pre = 8, post = 5
-B39 : pre = 9, post = 4
-B40 : pre = 10, post = 3
-B48 : pre = 2, post = 0
-B49 : pre = 4, post = 1
-B50 : pre = 6, post = 2
-
-----------------------------------------
-EBB 18
-Root: B51
-Blocks: B51 
-Preorder: B51 
-Postorder: B51 
-Reverse Postorder: B51 
-Pre/Post numbers:
-B51 : pre = 0, post = 0
-
-----------------------------------------
-EBB 19
-Root: B52
-Blocks: B52 
-Preorder: B52 
-Postorder: B52 
-Reverse Postorder: B52 
-Pre/Post numbers:
-B52 : pre = 0, post = 0
-
-----------------------------------------
-EBB 20
-Root: B53
-Blocks: B53 
-Preorder: B53 
-Postorder: B53 
-Reverse Postorder: B53 
-Pre/Post numbers:
-B53 : pre = 0, post = 0
-
-----------------------------------------
-EBB 21
-Root: B54
-Blocks: B41 B42 B43 B44 B45 B46 B47 B54 B55 B58 
-Preorder: B54 B41 B55 B42 B43 B44 B45 B46 B47 B58 
-Postorder: B58 B47 B46 B45 B44 B43 B42 B55 B41 B54 
-Reverse Postorder: B54 B41 B55 B42 B43 B44 B45 B46 B47 B58 
-Pre/Post numbers:
-B41 : pre = 1, post = 8
-B42 : pre = 3, post = 6
-B43 : pre = 4, post = 5
-B44 : pre = 5, post = 4
-B45 : pre = 6, post = 3
-B46 : pre = 7, post = 2
-B47 : pre = 8, post = 1
-B54 : pre = 0, post = 9
-B55 : pre = 2, post = 7
-B58 : pre = 9, post = 0
-
-----------------------------------------
-EBB 22
-Root: B56
-Blocks: B56 
-Preorder: B56 
-Postorder: B56 
-Reverse Postorder: B56 
-Pre/Post numbers:
-B56 : pre = 0, post = 0
-
-----------------------------------------
-EBB 23
-Root: B57
-Blocks: B57 
-Preorder: B57 
-Postorder: B57 
-Reverse Postorder: B57 
-Pre/Post numbers:
-B57 : pre = 0, post = 0
+B6 : pre = 0, post = 0
 
 ========================================
           DOMINANCE INFORMATION
 ========================================
 
 B0
-  Dominators: B0 
-  IDOM: NONE
+  Dominators: B0 B2 B5 
+  IDOM: B2
 
 B1
-  Dominators: B0 B1 
-  IDOM: B0
+  Dominators: B1 B2 B3 B5 
+  IDOM: B3
 
 B2
-  Dominators: B0 B2 
-  IDOM: B0
+  Dominators: B2 B5 
+  IDOM: B5
 
 B3
-  Dominators: B0 B2 B3 
+  Dominators: B2 B3 B5 
   IDOM: B2
 
 B4
-  Dominators: B0 B2 B4 
-  IDOM: B2
+  Dominators: B2 B3 B4 B5 
+  IDOM: B3
 
 B5
-  Dominators: B0 B2 B4 B5 
-  IDOM: B4
+  Dominators: B5 
+  IDOM: NONE
 
 B6
-  Dominators: B0 B2 B4 B6 
-  IDOM: B4
-
-B7
-  Dominators: B0 B2 B4 B6 B7 
-  IDOM: B6
-
-B8
-  Dominators: B0 B2 B4 B6 B8 
-  IDOM: B6
-
-B9
-  Dominators: B0 B2 B4 B6 B8 B9 
-  IDOM: B8
-
-B10
-  Dominators: B0 B2 B4 B6 B8 B10 
-  IDOM: B8
-
-B11
-  Dominators: B0 B2 B4 B6 B8 B10 B11 
-  IDOM: B10
-
-B12
-  Dominators: B0 B2 B4 B6 B8 B10 B12 
-  IDOM: B10
-
-B13
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B13 
-  IDOM: B12
-
-B14
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 
-  IDOM: B12
-
-B15
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B15 
-  IDOM: B14
-
-B16
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 
-  IDOM: B14
-
-B17
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B17 
-  IDOM: B16
-
-B18
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 
-  IDOM: B16
-
-B19
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B19 
-  IDOM: B18
-
-B20
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 
-  IDOM: B18
-
-B21
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B21 
-  IDOM: B20
-
-B22
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 
-  IDOM: B20
-
-B23
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B23 
-  IDOM: B22
-
-B24
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 
-  IDOM: B22
-
-B25
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B25 
-  IDOM: B24
-
-B26
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 
-  IDOM: B24
-
-B27
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B27 
-  IDOM: B26
-
-B28
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 
-  IDOM: B26
-
-B29
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B29 
-  IDOM: B28
-
-B30
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 
-  IDOM: B28
-
-B31
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B31 
-  IDOM: B30
-
-B32
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 
-  IDOM: B30
-
-B33
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 
-  IDOM: B32
-
-B34
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 
-  IDOM: B33
-
-B35
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 
-  IDOM: B34
-
-B36
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 
-  IDOM: B35
-
-B37
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 
-  IDOM: B36
-
-B38
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B38 
-  IDOM: B37
-
-B39
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B38 B39 
-  IDOM: B38
-
-B40
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B38 B39 B40 
-  IDOM: B39
-
-B41
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B54 
-  IDOM: B54
-
-B42
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B54 B55 
-  IDOM: B55
-
-B43
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B54 B55 
-  IDOM: NONE
-
-B44
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B54 B55 
-  IDOM: B43
-
-B45
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B45 B54 B55 
-  IDOM: B44
-
-B46
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B45 B46 B54 B55 
-  IDOM: B45
-
-B47
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B45 B46 B47 B54 B55 
-  IDOM: B46
-
-B48
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B48 
-  IDOM: B34
-
-B49
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B49 
-  IDOM: B35
-
-B50
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B50 
-  IDOM: B36
-
-B51
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B51 
-  IDOM: B37
-
-B52
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B52 
-  IDOM: B37
-
-B53
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B53 
-  IDOM: B37
-
-B54
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B54 
-  IDOM: B37
-
-B55
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B54 B55 
-  IDOM: NONE
-
-B56
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B56 
-  IDOM: B37
-
-B57
-  Dominators: 
-  IDOM: NONE
-
-B58
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B45 B46 B47 B54 B55 B58 
-  IDOM: B47
+  Dominators: B5 B6 
+  IDOM: B5
 
 ========================================
        UNREACHABLE CODE ELIMINATION
 ========================================
 
-========== Unreachable Block ==========
-Block ID: 57
-
-Labels:
-Label                     : LineNumber-291     Line - "unreachable1:"
-
-Instructions:
-ITypeInstruction          : LineNumber-292     Line - "addi x10, x0, 100"
-CompressedtypeInstruction : LineNumber-293     Line - "c.ebreak"
-
-Predecessors:
-
-Successors:
-
-=======================================
-
 ========================================
        DFS OVER UPDATED CFG
 ========================================
-Preorder: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B48 B35 B49 B36 B50 B37 B51 B52 B53 B54 B41 B55 B42 B43 B44 B45 B46 B56 B47 B58 B38 B39 B40 B31 B29 B27 B25 B23 B21 B19 B17 B15 B13 B11 B9 B7 B5 B3 B1 
-Postorder: B48 B49 B50 B51 B52 B53 B56 B58 B47 B46 B45 B44 B43 B42 B55 B41 B54 B40 B39 B38 B37 B36 B35 B34 B33 B32 B31 B30 B29 B28 B27 B26 B25 B24 B23 B22 B21 B20 B19 B18 B17 B16 B15 B14 B13 B12 B11 B10 B9 B8 B7 B6 B5 B4 B3 B2 B1 B0 
-Reverse Postorder: B0 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B54 B41 B55 B42 B43 B44 B45 B46 B47 B58 B56 B53 B52 B51 B50 B49 B48 
+Preorder: B5 B2 B0 B3 B1 B4 B6 
+Postorder: B6 B4 B1 B3 B0 B2 B5 
+Reverse Postorder: B5 B2 B0 B3 B1 B4 B6 
 
 ========================================
        DFS OVER UPDATED EBBs
 ========================================
 
 EBB 0
-Root: B0
-Preorder: B0 B1 
-Postorder: B1 B0 
-Reverse Postorder: B0 B1 
+Root: B5
+Preorder: B5 B2 B0 
+Postorder: B0 B2 B5 
+Reverse Postorder: B5 B2 B0 
 
 EBB 1
-Root: B2
-Preorder: B2 B3 
-Postorder: B3 B2 
-Reverse Postorder: B2 B3 
+Root: B3
+Preorder: B3 B1 
+Postorder: B1 B3 
+Reverse Postorder: B3 B1 
 
 EBB 2
 Root: B4
-Preorder: B4 B5 
-Postorder: B5 B4 
-Reverse Postorder: B4 B5 
+Preorder: B4 
+Postorder: B4 
+Reverse Postorder: B4 
 
 EBB 3
 Root: B6
-Preorder: B6 B7 
-Postorder: B7 B6 
-Reverse Postorder: B6 B7 
-
-EBB 4
-Root: B8
-Preorder: B8 B9 
-Postorder: B9 B8 
-Reverse Postorder: B8 B9 
-
-EBB 5
-Root: B10
-Preorder: B10 B11 
-Postorder: B11 B10 
-Reverse Postorder: B10 B11 
-
-EBB 6
-Root: B12
-Preorder: B12 B13 
-Postorder: B13 B12 
-Reverse Postorder: B12 B13 
-
-EBB 7
-Root: B14
-Preorder: B14 B15 
-Postorder: B15 B14 
-Reverse Postorder: B14 B15 
-
-EBB 8
-Root: B16
-Preorder: B16 B17 
-Postorder: B17 B16 
-Reverse Postorder: B16 B17 
-
-EBB 9
-Root: B18
-Preorder: B18 B19 
-Postorder: B19 B18 
-Reverse Postorder: B18 B19 
-
-EBB 10
-Root: B20
-Preorder: B20 B21 
-Postorder: B21 B20 
-Reverse Postorder: B20 B21 
-
-EBB 11
-Root: B22
-Preorder: B22 B23 
-Postorder: B23 B22 
-Reverse Postorder: B22 B23 
-
-EBB 12
-Root: B24
-Preorder: B24 B25 
-Postorder: B25 B24 
-Reverse Postorder: B24 B25 
-
-EBB 13
-Root: B26
-Preorder: B26 B27 
-Postorder: B27 B26 
-Reverse Postorder: B26 B27 
-
-EBB 14
-Root: B28
-Preorder: B28 B29 
-Postorder: B29 B28 
-Reverse Postorder: B28 B29 
-
-EBB 15
-Root: B30
-Preorder: B30 B31 
-Postorder: B31 B30 
-Reverse Postorder: B30 B31 
-
-EBB 16
-Root: B32
-Preorder: B32 
-Postorder: B32 
-Reverse Postorder: B32 
-
-EBB 17
-Root: B33
-Preorder: B33 B34 B48 B35 B49 B36 B50 B37 B38 B39 B40 
-Postorder: B48 B49 B50 B40 B39 B38 B37 B36 B35 B34 B33 
-Reverse Postorder: B33 B34 B35 B36 B37 B38 B39 B40 B50 B49 B48 
-
-EBB 18
-Root: B51
-Preorder: B51 
-Postorder: B51 
-Reverse Postorder: B51 
-
-EBB 19
-Root: B52
-Preorder: B52 
-Postorder: B52 
-Reverse Postorder: B52 
-
-EBB 20
-Root: B53
-Preorder: B53 
-Postorder: B53 
-Reverse Postorder: B53 
-
-EBB 21
-Root: B54
-Preorder: B54 B41 B55 B42 B43 B44 B45 B46 B47 B58 
-Postorder: B58 B47 B46 B45 B44 B43 B42 B55 B41 B54 
-Reverse Postorder: B54 B41 B55 B42 B43 B44 B45 B46 B47 B58 
-
-EBB 22
-Root: B56
-Preorder: B56 
-Postorder: B56 
-Reverse Postorder: B56 
+Preorder: B6 
+Postorder: B6 
+Reverse Postorder: B6 
 
 ========================================
     DOMINANCE AFTER UNREACHABLE CODE
 ========================================
 
 B0
-  Dominators: B0 
-  IDOM: NONE
+  Dominators: B0 B2 B5 
+  IDOM: B2
 
 B1
-  Dominators: B0 B1 
-  IDOM: B0
+  Dominators: B1 B2 B3 B5 
+  IDOM: B3
 
 B2
-  Dominators: B0 B2 
-  IDOM: B0
+  Dominators: B2 B5 
+  IDOM: B5
 
 B3
-  Dominators: B0 B2 B3 
+  Dominators: B2 B3 B5 
   IDOM: B2
 
 B4
-  Dominators: B0 B2 B4 
-  IDOM: B2
+  Dominators: B2 B3 B4 B5 
+  IDOM: B3
 
 B5
-  Dominators: B0 B2 B4 B5 
-  IDOM: B4
+  Dominators: B5 
+  IDOM: NONE
 
 B6
-  Dominators: B0 B2 B4 B6 
-  IDOM: B4
-
-B7
-  Dominators: B0 B2 B4 B6 B7 
-  IDOM: B6
-
-B8
-  Dominators: B0 B2 B4 B6 B8 
-  IDOM: B6
-
-B9
-  Dominators: B0 B2 B4 B6 B8 B9 
-  IDOM: B8
-
-B10
-  Dominators: B0 B2 B4 B6 B8 B10 
-  IDOM: B8
-
-B11
-  Dominators: B0 B2 B4 B6 B8 B10 B11 
-  IDOM: B10
-
-B12
-  Dominators: B0 B2 B4 B6 B8 B10 B12 
-  IDOM: B10
-
-B13
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B13 
-  IDOM: B12
-
-B14
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 
-  IDOM: B12
-
-B15
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B15 
-  IDOM: B14
-
-B16
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 
-  IDOM: B14
-
-B17
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B17 
-  IDOM: B16
-
-B18
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 
-  IDOM: B16
-
-B19
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B19 
-  IDOM: B18
-
-B20
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 
-  IDOM: B18
-
-B21
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B21 
-  IDOM: B20
-
-B22
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 
-  IDOM: B20
-
-B23
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B23 
-  IDOM: B22
-
-B24
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 
-  IDOM: B22
-
-B25
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B25 
-  IDOM: B24
-
-B26
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 
-  IDOM: B24
-
-B27
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B27 
-  IDOM: B26
-
-B28
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 
-  IDOM: B26
-
-B29
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B29 
-  IDOM: B28
-
-B30
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 
-  IDOM: B28
-
-B31
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B31 
-  IDOM: B30
-
-B32
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 
-  IDOM: B30
-
-B33
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 
-  IDOM: B32
-
-B34
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 
-  IDOM: B33
-
-B35
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 
-  IDOM: B34
-
-B36
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 
-  IDOM: B35
-
-B37
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 
-  IDOM: B36
-
-B38
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B38 
-  IDOM: B37
-
-B39
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B38 B39 
-  IDOM: B38
-
-B40
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B38 B39 B40 
-  IDOM: B39
-
-B41
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B54 
-  IDOM: B54
-
-B42
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B54 B55 
-  IDOM: B55
-
-B43
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B54 B55 
-  IDOM: NONE
-
-B44
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B54 B55 
-  IDOM: B43
-
-B45
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B45 B54 B55 
-  IDOM: B44
-
-B46
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B45 B46 B54 B55 
-  IDOM: B45
-
-B47
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B45 B46 B47 B54 B55 
-  IDOM: B46
-
-B48
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B48 
-  IDOM: B34
-
-B49
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B49 
-  IDOM: B35
-
-B50
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B50 
-  IDOM: B36
-
-B51
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B51 
-  IDOM: B37
-
-B52
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B52 
-  IDOM: B37
-
-B53
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B53 
-  IDOM: B37
-
-B54
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B54 
-  IDOM: B37
-
-B55
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B54 B55 
-  IDOM: NONE
-
-B56
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B56 
-  IDOM: B37
-
-B58
-  Dominators: B0 B2 B4 B6 B8 B10 B12 B14 B16 B18 B20 B22 B24 B26 B28 B30 B32 B33 B34 B35 B36 B37 B41 B42 B43 B44 B45 B46 B47 B54 B55 B58 
-  IDOM: B47
+  Dominators: B5 B6 
+  IDOM: B5
 
 ========================================
                  DONE

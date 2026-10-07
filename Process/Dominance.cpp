@@ -21,7 +21,7 @@ BasicBlock* Dominance::getBlock() const {
     return block;
 }
 
-const std::set<BasicBlock*>& Dominance::getDominators() const {
+const BlockSet& Dominance::getDominators() const {
     return dominators;
 }
 

@@ -18,8 +18,8 @@ public:
 
     ~Directive() override;
 
-    std::string getName() const;
-    std::vector<std::string> getArguments() const;
+    const std::string& getName() const;
+    const std::vector<std::string>& getArguments() const;
 
     void printLineInfo() const override;
 };

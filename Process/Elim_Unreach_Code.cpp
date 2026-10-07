@@ -2,17 +2,9 @@
 
 #include <iostream>
 #include <algorithm>
+#include <set>
 
 Elim_Unreach_Code::Elim_Unreach_Code(ControlFlowGraph& cfg) : cfg(cfg) {}
-
-bool Elim_Unreach_Code::No_Path(BasicBlock* entry, BasicBlock* block) {
-    DepthFirstSearch dfs;
-
-    dfs.runReachability(cfg);
-    const std::vector<BasicBlock*>& preorder = dfs.getPreorder();
-
-    return std::find(preorder.begin(), preorder.end(), block) == preorder.end();
-}
 
 void Elim_Unreach_Code::printBlockInfo(BasicBlock* block) {
     if (block == nullptr) {
@@ -70,28 +62,25 @@ void Elim_Unreach_Code::delete_block(BasicBlock* block) {
 }
 
 void Elim_Unreach_Code::run() {
+    // Deliberate copy: delete_block() -> cfg.removeBlock() erases from the CFG's own
+    // vector, which would invalidate a reference while we are looping over it.
     std::vector<BasicBlock*> blocks = cfg.getBlocks();
 
     if (blocks.empty()) {
         return;
     }
 
-    BasicBlock* entry = blocks[0];
-    bool again;
+    // Removing a block that the entry cannot reach never changes what the entry
+    // can reach, so one reachability pass is enough.
+    DepthFirstSearch dfs;
+    dfs.runReachability(cfg);
 
-    do {
-        again = false;
-        blocks = cfg.getBlocks();
+    const std::vector<BasicBlock*>& visited = dfs.getPreorder();
+    std::set<BasicBlock*> reachable(visited.begin(), visited.end());
 
-        for (BasicBlock* block : blocks) {
-            if (block == entry) {
-                continue;
-            }
-            if (No_Path(entry, block)) {
-                delete_block(block);
-                again = true;
-            }
+    for (BasicBlock* block : blocks) {
+        if (reachable.count(block) == 0) {
+            delete_block(block);
         }
-
-    } while (again);
+    }
 }

@@ -15,7 +15,7 @@ public:
     virtual ~AssemblyLine();
 
     int getLineNumber() const;
-    string getRawLine() const;
+    const string& getRawLine() const;
 
     virtual void printLineInfo() const;
 };

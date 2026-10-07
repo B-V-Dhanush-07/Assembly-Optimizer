@@ -10,16 +10,22 @@ JTypeInstruction::~JTypeInstruction() {}
 
 void JTypeInstruction::parseOperands() {
     if (operands.size() >= 2){
+        // jal rd, label
         rd = operands[0];
         target_label = operands[1];
     }
+    else if (operands.size() == 1){
+        // "jal label" is shorthand for "jal ra, label"
+        rd = "ra";
+        target_label = operands[0];
+    }
 }
 
-std::string JTypeInstruction::getRd() const {
+const std::string& JTypeInstruction::getRd() const {
     return rd;
 }
 
-std::string JTypeInstruction::getTargetLabel() const {
+const std::string& JTypeInstruction::getTargetLabel() const {
     return target_label;
 }
 

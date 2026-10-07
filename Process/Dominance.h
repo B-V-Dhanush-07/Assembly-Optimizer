@@ -7,7 +7,7 @@
 class Dominance {
 private:
     BasicBlock* block;
-    std::set<BasicBlock*> dominators;
+    BlockSet dominators;
     BasicBlock* idom;
 
 public:
@@ -18,7 +18,7 @@ public:
     void setIdom(BasicBlock* idom);
 
     BasicBlock* getBlock() const;
-    const std::set<BasicBlock*>& getDominators() const;
+    const BlockSet& getDominators() const;
     BasicBlock* getIdom() const;
 };
 

@@ -25,7 +25,7 @@ private:
 
     void dfs(BasicBlock* block);
 
-    void dfsEBB(BasicBlock* block,const std::set<BasicBlock*>& ebbBlocks);
+    void dfsEBB(BasicBlock* block,const BlockSet& ebbBlocks);
 
 public:
     DepthFirstSearch();

@@ -5,6 +5,15 @@
 #include "AssemblyLines/Label.h"
 
 #include <vector>
+#include <set>
+
+class BasicBlock;
+
+// Orders blocks by id (not by pointer value) so sets of blocks iterate and print
+// in the same order on every run.
+struct BlockIdLess {
+    bool operator()(const BasicBlock* a, const BasicBlock* b) const;
+};
 
 class BasicBlock {
 private:
@@ -26,7 +35,7 @@ public:
     Instruction* getLeader() const;
 
     const std::vector<Label*>& getLabels() const;
-    std::vector<Instruction*> getInstructions() const;
+    const std::vector<Instruction*>& getInstructions() const;
 
     const std::vector<BasicBlock*>& getSuccessors() const;
     const std::vector<BasicBlock*>& getPredecessors() const;
@@ -39,6 +48,11 @@ public:
 
     void removeSuccessor(BasicBlock* block);
     void removePredecessor(BasicBlock* block);
+
+    void clearEdges();
 };
+
+
+using BlockSet = std::set<BasicBlock*, BlockIdLess>;
 
 #endif

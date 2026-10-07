@@ -18,7 +18,7 @@ const std::vector<Label*>& BasicBlock::getLabels() const {
     return labels;
 }
 
-std::vector<Instruction*> BasicBlock::getInstructions() const {
+const std::vector<Instruction*>& BasicBlock::getInstructions() const {
     return instructions;
 }
 
@@ -66,4 +66,13 @@ void BasicBlock::removePredecessor(BasicBlock* block) {
     if (it != predecessors.end()) {
         predecessors.erase(it);
     }
+}
+
+void BasicBlock::clearEdges() {
+    successors.clear();
+    predecessors.clear();
+}
+
+bool BlockIdLess::operator()(const BasicBlock* a, const BasicBlock* b) const {
+    return a->getId() < b->getId();
 }

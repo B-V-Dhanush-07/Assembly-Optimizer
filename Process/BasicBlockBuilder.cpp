@@ -3,8 +3,29 @@
 #include "AssemblyLines/Directive.h"
 #include "AssemblyLines/Instruction.h"
 
-BasicBlockBuilder::BasicBlockBuilder(
-    const std::vector<AssemblyLine*>& lines) {
+// Updates "inData" when a directive switches section. Labels in a data section name
+// data, not code.
+static void updateSection(const Directive* directive, bool& inData) {
+    const std::string& name = directive->getName();
+
+    if (name == ".data" || name == ".bss" || name == ".rodata" || name == ".sdata" || name == ".sbss") {
+        inData = true;
+    } 
+    else if (name == ".text") {
+        inData = false;
+    } 
+    else if (name == ".section" || name == "section") {
+        const std::vector<std::string>& args = directive->getArguments();
+        std::string section = args.empty() ? "" : args[0];
+
+        std::size_t start = section.find_first_not_of(" \t");
+        section = (start == std::string::npos) ? "" : section.substr(start);
+
+        inData = !(section.rfind(".text", 0) == 0);
+    }
+}
+
+BasicBlockBuilder::BasicBlockBuilder(const std::vector<AssemblyLine*>& lines) {
     this->lines = lines;
 }
 
@@ -15,9 +36,17 @@ BasicBlockBuilder::~BasicBlockBuilder() {
 }
 
 void BasicBlockBuilder::setLabelNextInstructions() {
+    bool inData = false;
+
     for (size_t i = 0; i < lines.size(); i++) {
+        Directive* directive = dynamic_cast<Directive*>(lines[i]);
+        if (directive != nullptr) {
+            updateSection(directive, inData);
+            continue;
+        }
+
         Label* label = dynamic_cast<Label*>(lines[i]);
-        if (label == nullptr) {
+        if (label == nullptr || inData) {
             continue;
         }
         for (size_t j = i + 1; j < lines.size(); j++) {
@@ -63,6 +92,14 @@ void BasicBlockBuilder::findLeaders() {
             continue;
         }
         std::string target = instruction->getJumpTarget();
+
+        if (target.empty() && (instruction->getMnemonic() == "la" || instruction->getMnemonic() == "lla")) {
+            const std::vector<std::string>& operands = instruction->getOperands();
+            if (operands.size() >= 2) {
+                target = operands[1];
+            }
+        }
+
         if (target.empty()) {
             continue;
         }
@@ -95,12 +132,7 @@ void BasicBlockBuilder::buildBlocks() {
     for (AssemblyLine* line : lines) {
         Directive* directive = dynamic_cast<Directive*>(line);
         if (directive != nullptr) {
-            std::string name = directive->getName();
-            if (name == ".data" || name == ".bss" || name == ".rodata") {
-                inData = true;
-            } else if (name == ".text") {
-                inData = false;
-            }
+            updateSection(directive, inData);
             continue;
         }
 
@@ -145,10 +177,10 @@ void BasicBlockBuilder::build() {
     buildBlocks();
 }
 
-std::vector<BasicBlock*> BasicBlockBuilder::getBlocks() const {
+const std::vector<BasicBlock*>& BasicBlockBuilder::getBlocks() const {
     return blocks;
 }
 
-std::unordered_set<Instruction*> BasicBlockBuilder::getLeaders() const {
+const std::unordered_set<Instruction*>& BasicBlockBuilder::getLeaders() const {
     return leaders;
 }

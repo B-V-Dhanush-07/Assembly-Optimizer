@@ -45,7 +45,7 @@ void printOrder(
 
 int main()
 {
-    string filePath = "Tests/Assembly.s";
+    string filePath = "Tests/Assembly2.s";
 
 
     // ============================================================
@@ -56,7 +56,7 @@ int main()
 
     parser.parse();
 
-    cout << "Total lines: "
+    cout << "Total parsed lines : "
          << parser.getLines().size()
          << "\n";
 
@@ -69,7 +69,8 @@ int main()
 
     builder.build();
 
-    vector<BasicBlock*> blocks =
+    // No copy: builder owns the blocks and outlives every use of this reference.
+    const vector<BasicBlock*>& blocks =
         builder.getBlocks();
 
 

@@ -42,7 +42,7 @@ void ExtendedBasicBlockBuilder::build(ControlFlowGraph& cfg) {
         return;
     }
 
-    BasicBlock* entry = blocks[0];
+    BasicBlock* entry = cfg.getEntry();
 
     leaders.insert(entry);
     for (BasicBlock* b : blocks) {
@@ -67,7 +67,7 @@ void ExtendedBasicBlockBuilder::build(ControlFlowGraph& cfg) {
     }
 }
 
-const std::set<BasicBlock*>& ExtendedBasicBlockBuilder::getLeaders() const {
+const BlockSet& ExtendedBasicBlockBuilder::getLeaders() const {
     return leaders;
 }
 

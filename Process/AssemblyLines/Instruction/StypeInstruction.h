@@ -17,9 +17,9 @@ public:
 
     ~STypeInstruction() override;
 
-    std::string getRs1() const;
-    std::string getRs2() const;
-    std::string getImmediate() const;
+    const std::string& getRs1() const;
+    const std::string& getRs2() const;
+    const std::string& getImmediate() const;
 
     void printLineInfo() const override;
 

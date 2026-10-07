@@ -17,7 +17,7 @@ public:
 
     ~Label() override;
 
-    std::string getName() const;
+    const std::string& getName() const;
 
     Instruction* getNextInstruction() const;
     void setNextInstruction(Instruction* instruction);
