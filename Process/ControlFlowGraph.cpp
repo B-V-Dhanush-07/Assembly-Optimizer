@@ -59,9 +59,8 @@ static void addEdge(BasicBlock* from, BasicBlock* to) {
 }
 
 void ControlFlowGraph::build() {
-    // Labels whose address is taken with "la reg, label". An indirect jump or call
-    // (jr/jalr/c.jalr through a register) can only land on one of these, so they are
-    // used as its possible targets. This over-approximates but never loses live code.
+    // Labels whose address is taken with "la reg, label". Used only as a FALLBACK
+    // target set for indirect jumps/calls whose exact target cannot be resolved.
     std::vector<BasicBlock*> addressTaken;
 
     for (BasicBlock* block : blocks) {
@@ -86,6 +85,42 @@ void ControlFlowGraph::build() {
             }
         }
     }
+
+    // If the register used by this block's indirect jump/call was last written by
+    // "la reg, label" earlier in the same block, return that label's block (the
+    // exact target). Otherwise nullptr (unknown).
+    auto resolveIndirectTarget = [&](BasicBlock* block) -> BasicBlock* {
+        const std::vector<Instruction*>& ins = block->getInstructions();
+        Instruction* jump = ins.back();
+
+        const std::vector<std::string> sources = jump->getSources();
+
+        if (sources.empty()) {
+            return nullptr;
+        }
+
+        const std::string reg = sources[0];                    // register holding the target
+
+        // Scan backwards, skipping the jump itself
+        for (size_t k = ins.size() - 1; k-- > 0; ) {
+            Instruction* candidate = ins[k];
+
+            if (candidate->getDestination() != reg) {
+                continue;                                       // doesn't write reg
+            }
+
+            const std::string& m = candidate->getMnemonic();
+            const std::vector<std::string>& ops = candidate->getOperands();
+
+            if ((m == "la" || m == "lla") && ops.size() >= 2) {
+                return findBlockByLabel(ops[1]);                // exact target
+            }
+
+            return nullptr;                                     // overwritten by something else
+        }
+
+        return nullptr;                                         // set in another block
+    };
 
     // Edges that stay inside one function. This map is used ONLY to walk a callee
     // and find which return instructions belong to it. It contains every real
@@ -139,8 +174,16 @@ void ControlFlowGraph::build() {
                 }
             }
             else {
-                // Indirect jump/call: destination is in a register
-                targets = addressTaken;
+                // Indirect jump/call: use the exact target if it can be resolved,
+                // otherwise every address-taken label (safe over-approximation).
+                BasicBlock* resolved = resolveIndirectTarget(currentBlock);
+
+                if (resolved != nullptr) {
+                    targets.push_back(resolved);
+                }
+                else {
+                    targets = addressTaken;
+                }
             }
 
             for (BasicBlock* targetBlock : targets) {
@@ -160,7 +203,7 @@ void ControlFlowGraph::build() {
             // Conditional branches fall through in the real CFG
             const std::string& mnemonic = lastInstruction->getMnemonic();
 
-            bool isConditionalBranch =  (mnemonic == "beq"  || mnemonic == "bne"  || mnemonic == "blt"  || mnemonic == "bge"  || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt"  || mnemonic == "ble"  || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "c.beqz" || mnemonic == "c.bnez");
+            bool isConditionalBranch = (mnemonic == "beq"  || mnemonic == "bne"  || mnemonic == "blt"  || mnemonic == "bge"  || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt"  || mnemonic == "ble"  || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "c.beqz" || mnemonic == "c.bnez");
 
             if (isConditionalBranch && nextBlock != nullptr) {
                 // Real CFG edge and walk edge
