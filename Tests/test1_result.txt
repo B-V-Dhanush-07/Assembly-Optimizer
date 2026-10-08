@@ -38,24 +38,24 @@ B1
   Predecessors: B3 
 
 B2
-  Successors: B0 B3 
+  Successors: B0 
   Predecessors: B5 
 
 B3
-  Successors: B1 B4 
-  Predecessors: B2 B0 
+  Successors: B1 
+  Predecessors: B0 
 
 B4
   Successors: B6 
-  Predecessors: B3 B1 
+  Predecessors: B1 
 
 B5
-  Successors: B2 B6 
+  Successors: B2 
   Predecessors: 
 
 B6
   Successors: 
-  Predecessors: B5 B4 
+  Predecessors: B4 
 
 ========================================
           DFS OVER CFG
@@ -79,19 +79,7 @@ B6 : pre = 6, post = 0
 
 EBB 0
 Root: B5
-Blocks: B0 B2 B5 
-
-EBB 1
-Root: B3
-Blocks: B1 B3 
-
-EBB 2
-Root: B4
-Blocks: B4 
-
-EBB 3
-Root: B6
-Blocks: B6 
+Blocks: B0 B1 B2 B3 B4 B5 B6 
 
 ========================================
           DFS OVER EACH EBB
@@ -100,45 +88,18 @@ Blocks: B6
 ----------------------------------------
 EBB 0
 Root: B5
-Blocks: B0 B2 B5 
-Preorder: B5 B2 B0 
-Postorder: B0 B2 B5 
-Reverse Postorder: B5 B2 B0 
+Blocks: B0 B1 B2 B3 B4 B5 B6 
+Preorder: B5 B2 B0 B3 B1 B4 B6 
+Postorder: B6 B4 B1 B3 B0 B2 B5 
+Reverse Postorder: B5 B2 B0 B3 B1 B4 B6 
 Pre/Post numbers:
-B0 : pre = 2, post = 0
-B2 : pre = 1, post = 1
-B5 : pre = 0, post = 2
-
-----------------------------------------
-EBB 1
-Root: B3
-Blocks: B1 B3 
-Preorder: B3 B1 
-Postorder: B1 B3 
-Reverse Postorder: B3 B1 
-Pre/Post numbers:
-B1 : pre = 1, post = 0
-B3 : pre = 0, post = 1
-
-----------------------------------------
-EBB 2
-Root: B4
-Blocks: B4 
-Preorder: B4 
-Postorder: B4 
-Reverse Postorder: B4 
-Pre/Post numbers:
-B4 : pre = 0, post = 0
-
-----------------------------------------
-EBB 3
-Root: B6
-Blocks: B6 
-Preorder: B6 
-Postorder: B6 
-Reverse Postorder: B6 
-Pre/Post numbers:
-B6 : pre = 0, post = 0
+B0 : pre = 2, post = 4
+B1 : pre = 4, post = 2
+B2 : pre = 1, post = 5
+B3 : pre = 3, post = 3
+B4 : pre = 5, post = 1
+B5 : pre = 0, post = 6
+B6 : pre = 6, post = 0
 
 ========================================
           DOMINANCE INFORMATION
@@ -149,7 +110,7 @@ B0
   IDOM: B2
 
 B1
-  Dominators: B1 B2 B3 B5 
+  Dominators: B0 B1 B2 B3 B5 
   IDOM: B3
 
 B2
@@ -157,20 +118,20 @@ B2
   IDOM: B5
 
 B3
-  Dominators: B2 B3 B5 
-  IDOM: B2
+  Dominators: B0 B2 B3 B5 
+  IDOM: B0
 
 B4
-  Dominators: B2 B3 B4 B5 
-  IDOM: B3
+  Dominators: B0 B1 B2 B3 B4 B5 
+  IDOM: B1
 
 B5
   Dominators: B5 
   IDOM: NONE
 
 B6
-  Dominators: B5 B6 
-  IDOM: B5
+  Dominators: B0 B1 B2 B3 B4 B5 B6 
+  IDOM: B4
 
 ========================================
        UNREACHABLE CODE ELIMINATION
@@ -189,27 +150,9 @@ Reverse Postorder: B5 B2 B0 B3 B1 B4 B6
 
 EBB 0
 Root: B5
-Preorder: B5 B2 B0 
-Postorder: B0 B2 B5 
-Reverse Postorder: B5 B2 B0 
-
-EBB 1
-Root: B3
-Preorder: B3 B1 
-Postorder: B1 B3 
-Reverse Postorder: B3 B1 
-
-EBB 2
-Root: B4
-Preorder: B4 
-Postorder: B4 
-Reverse Postorder: B4 
-
-EBB 3
-Root: B6
-Preorder: B6 
-Postorder: B6 
-Reverse Postorder: B6 
+Preorder: B5 B2 B0 B3 B1 B4 B6 
+Postorder: B6 B4 B1 B3 B0 B2 B5 
+Reverse Postorder: B5 B2 B0 B3 B1 B4 B6 
 
 ========================================
     DOMINANCE AFTER UNREACHABLE CODE
@@ -220,7 +163,7 @@ B0
   IDOM: B2
 
 B1
-  Dominators: B1 B2 B3 B5 
+  Dominators: B0 B1 B2 B3 B5 
   IDOM: B3
 
 B2
@@ -228,20 +171,20 @@ B2
   IDOM: B5
 
 B3
-  Dominators: B2 B3 B5 
-  IDOM: B2
+  Dominators: B0 B2 B3 B5 
+  IDOM: B0
 
 B4
-  Dominators: B2 B3 B4 B5 
-  IDOM: B3
+  Dominators: B0 B1 B2 B3 B4 B5 
+  IDOM: B1
 
 B5
   Dominators: B5 
   IDOM: NONE
 
 B6
-  Dominators: B5 B6 
-  IDOM: B5
+  Dominators: B0 B1 B2 B3 B4 B5 B6 
+  IDOM: B4
 
 ========================================
                  DONE

@@ -80,15 +80,18 @@ void ControlFlowGraph::build() {
 
             BasicBlock* target = findBlockByLabel(operands[1]);
 
-            if (target != nullptr && std::find(addressTaken.begin(), addressTaken.end(), target) == addressTaken.end()) {
+            if (target != nullptr &&
+                std::find(addressTaken.begin(), addressTaken.end(), target) == addressTaken.end()) {
                 addressTaken.push_back(target);
             }
         }
     }
 
-    // Edges that stay inside one function (everything except the call edge itself;
-    // a call is followed by its fall-through edge, i.e. "the callee returned").
-    // Used later to find which return instructions belong to which callee.
+    // Edges that stay inside one function. This map is used ONLY to walk a callee
+    // and find which return instructions belong to it. It contains every real
+    // intra-function CFG edge, plus the "call returned" link (call block -> next
+    // block), which is NOT a CFG edge: the real path back goes through the callee's
+    // ret edge added below.
     std::map<BasicBlock*, std::vector<BasicBlock*>> intraEdges;
 
     auto addIntraEdge = [&](BasicBlock* from, BasicBlock* to) {
@@ -101,7 +104,7 @@ void ControlFlowGraph::build() {
         BasicBlock* callee;
         BasicBlock* returnSite;
     };
-    
+
     std::vector<CallSite> callSites;
 
     for (size_t i = 0; i < blocks.size(); i++) {
@@ -116,14 +119,13 @@ void ControlFlowGraph::build() {
         Instruction* lastInstruction = instructions.back();
         BasicBlock* nextBlock = (i + 1 < blocks.size()) ? blocks[i + 1] : nullptr;
 
-        //Return instruction (return edges are added after this loop)
+        // Return instruction (return edges are added after this loop)
         if (lastInstruction->getIsReturn()) {
             continue;
         }
 
-        //Jump instruction,
+        // Jump instruction
         if (lastInstruction->getIsJump()) {
-            // A call comes back to the instruction after it
             bool isCall = lastInstruction->getIsCall();
 
             std::vector<BasicBlock*> targets;
@@ -135,7 +137,7 @@ void ControlFlowGraph::build() {
                 if (targetBlock != nullptr) {
                     targets.push_back(targetBlock);
                 }
-            } 
+            }
             else {
                 // Indirect jump/call: destination is in a register
                 targets = addressTaken;
@@ -143,29 +145,36 @@ void ControlFlowGraph::build() {
 
             for (BasicBlock* targetBlock : targets) {
                 if (isCall) {
+                    // Call edge: not an intra-function edge
                     addEdge(currentBlock, targetBlock);
 
                     if (nextBlock != nullptr) {
                         callSites.push_back({targetBlock, nextBlock});
                     }
-                } 
+                }
                 else {
                     addIntraEdge(currentBlock, targetBlock);
                 }
             }
 
-            //Conditional Jumps
+            // Conditional branches fall through in the real CFG
             const std::string& mnemonic = lastInstruction->getMnemonic();
 
-            bool isConditionalBranch = (mnemonic == "beq"  || mnemonic == "bne"  || mnemonic == "blt"  || mnemonic == "bge"  || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt"  || mnemonic == "ble"  || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "c.beqz" || mnemonic == "c.bnez");
+            bool isConditionalBranch =  (mnemonic == "beq"  || mnemonic == "bne"  || mnemonic == "blt"  || mnemonic == "bge"  || mnemonic == "bltu" || mnemonic == "bgeu" || mnemonic == "beqz" || mnemonic == "bnez" || mnemonic == "blez" || mnemonic == "bgez" || mnemonic == "bltz" || mnemonic == "bgtz" || mnemonic == "bgt"  || mnemonic == "ble"  || mnemonic == "bgtu" || mnemonic == "bleu" || mnemonic == "c.beqz" || mnemonic == "c.bnez");
 
-            if ((isConditionalBranch || isCall) && nextBlock != nullptr) {
+            if (isConditionalBranch && nextBlock != nullptr) {
+                // Real CFG edge and walk edge
                 addIntraEdge(currentBlock, nextBlock);
+            }
+            else if (isCall && nextBlock != nullptr) {
+                // Walk-only link: lets the return search continue past a nested call.
+                // Deliberately NOT added to the CFG (the callee's ret edge covers it).
+                intraEdges[currentBlock].push_back(nextBlock);
             }
             continue;
         }
 
-        //Normal instruction:
+        // Normal instruction: falls through
         if (nextBlock != nullptr) {
             addIntraEdge(currentBlock, nextBlock);
         }
@@ -180,7 +189,7 @@ void ControlFlowGraph::build() {
 
         seen.insert(callSite.callee);
         worklist.push_back(callSite.callee);
-    
+
         while (!worklist.empty()) {
             BasicBlock* current = worklist.back();
             worklist.pop_back();
