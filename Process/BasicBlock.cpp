@@ -38,6 +38,14 @@ void BasicBlock::addInstruction(Instruction* instruction) {
     instructions.push_back(instruction);
 }
 
+void BasicBlock::removeInstruction(Instruction* instruction) {
+    auto it = std::find(instructions.begin(),instructions.end(),instruction);
+
+    if (it != instructions.end()) {
+        instructions.erase(it);
+    }
+}
+
 void BasicBlock::addSuccessor(BasicBlock* block) {
     successors.push_back(block);
 }

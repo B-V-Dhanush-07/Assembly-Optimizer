@@ -25,6 +25,8 @@ int main(int argc, char* argv[]) {
     // Optional: ./test2 other_file.s
     if (argc > 1) filePath = argv[1];
 
+    cout << "File : "<<  argv[1] << "\n\n";
+
     // ============================================================
     // 1. Parse assembly file
     // ============================================================

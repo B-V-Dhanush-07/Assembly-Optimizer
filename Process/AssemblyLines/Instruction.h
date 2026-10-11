@@ -51,6 +51,15 @@ public:
 
     virtual std::string getDestination();
     virtual std::vector<std::string> getSources();
+
+    // Canonical (ABI-name) register: x10 -> a0, fp -> s0, f10 -> fa0, ...
+    static std::string normalizeRegister(const std::string& reg);
+
+    std::string getNormalizedDestination();
+
+    // withCallArgs=false skips the a0-a7/fa0-fa7 reads of a call or tail call
+    // (use it when the callee is a block in the CFG). ecall always reads a0-a7.
+    std::vector<std::string> getNormalizedSources(bool withCallArgs = true);
 };
 
 #endif

@@ -42,6 +42,7 @@ public:
 
     void addLabel(Label* label);
     void addInstruction(Instruction* instruction);
+    void removeInstruction(Instruction* instruction);
 
     void addSuccessor(BasicBlock* block);
     void addPredecessor(BasicBlock* block);

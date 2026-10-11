@@ -24,12 +24,10 @@ using namespace std;
 
 void printOrder(
     const string& name,
-    const vector<BasicBlock*>& order)
-{
+    const vector<BasicBlock*>& order){
     cout << name << ": ";
 
-    for (BasicBlock* block : order)
-    {
+    for (BasicBlock* block : order){
         cout << "B"
              << block->getId()
              << " ";
@@ -43,14 +41,15 @@ void printOrder(
 // MAIN
 // ============================================================
 
-int main()
-{
+int main() {
     string filePath = "Tests/Assembly2.s";
 
 
     // ============================================================
     // 1. Parse assembly file
     // ============================================================
+
+    cout << "File : "<<  filePath << "\n\n";
 
     Parser parser(filePath);
 
