@@ -85,6 +85,13 @@ void BasicBlockBuilder::findLeaders() {
             }
         }
     }
+    //Every code label starts a new block (data labels have no next instruction)
+    for (AssemblyLine* line : lines) {
+        Label* label = dynamic_cast<Label*>(line);
+        if (label != nullptr && label->getNextInstruction() != nullptr) {
+            leaders.insert(label->getNextInstruction());
+        }
+    }
     //Find instructions that are targets of jumps
     for (AssemblyLine* line : lines) {
         Instruction* instruction = dynamic_cast<Instruction*>(line);

@@ -46,6 +46,26 @@ void BasicBlock::removeInstruction(Instruction* instruction) {
     }
 }
 
+void BasicBlock::changeInstruction(Instruction* oldInstruction,Instruction* newInstruction) {
+    
+    if (oldInstruction == nullptr || newInstruction == nullptr) {
+        return;
+    }
+
+    for (Instruction*& instruction : instructions) {
+        if (instruction == oldInstruction) {
+            instruction = newInstruction;
+
+            // Keep the block's leader pointer consistent.
+            if (leader == oldInstruction) {
+                leader = newInstruction;
+            }
+
+            return;
+        }
+    }
+}
+
 void BasicBlock::addSuccessor(BasicBlock* block) {
     successors.push_back(block);
 }

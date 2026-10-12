@@ -3,6 +3,7 @@
 #include "AssemblyLines/Label.h"
 #include <algorithm>
 #include <map>
+#include <cstdlib>
 #include <set>
 
 ControlFlowGraph::ControlFlowGraph(const std::vector<BasicBlock*>& blocks) {
@@ -46,6 +47,50 @@ BasicBlock* ControlFlowGraph::findBlockByLabel(
         }
     }
     return nullptr;
+}
+
+// True only for an ecall that is a known exit syscall (a7 == 93 exit, 94 exit_group),
+// set by "li a7, N" or "addi a7, zero, N" earlier in the same block. Every other
+// ecall (write, read, ...) returns to the next instruction, so it must fall through.
+// If a7 is unknown (set in another block, or by something else), assume it returns:
+// a spurious edge is safe, a missing edge makes live code look unreachable.
+static bool isExitEcall(const std::vector<Instruction*>& ins) {
+    if (ins.empty() || ins.back()->getMnemonic() != "ecall") {
+        return false;
+    }
+
+    for (size_t k = ins.size() - 1; k-- > 0; ) {
+        Instruction* candidate = ins[k];
+
+        if (candidate->getNormalizedDestination() != "a7") {
+            continue;
+        }
+
+        const std::string& m = candidate->getMnemonic();
+        const std::vector<std::string>& ops = candidate->getOperands();
+        std::string imm;
+
+        if (m == "li" && ops.size() >= 2) {
+            imm = ops[1];
+        }
+        else if (m == "addi" && ops.size() >= 3 &&
+                 Instruction::normalizeRegister(ops[1]) == "zero") {
+            imm = ops[2];
+        }
+        else {
+            return false;                       // a7 written by something else: unknown
+        }
+
+        char* end = nullptr;
+        long value = std::strtol(imm.c_str(), &end, 0);
+
+        if (end == imm.c_str() || *end != '\0') {
+            return false;                       // not a plain number
+        }
+        return value == 93 || value == 94;
+    }
+
+    return false;                               // a7 not set in this block: unknown
 }
 
 static void addEdge(BasicBlock* from, BasicBlock* to) {
@@ -154,13 +199,18 @@ void ControlFlowGraph::build() {
         Instruction* lastInstruction = instructions.back();
         BasicBlock* nextBlock = (i + 1 < blocks.size()) ? blocks[i + 1] : nullptr;
 
-        // Return instruction (return edges are added after this loop)
-        if (lastInstruction->getIsReturn()) {
+        // Return instruction (return edges are added after this loop).
+        // An ecall that is not an exit syscall returns to the next instruction,
+        // so it is NOT a terminator: it falls through like a normal instruction.
+        const bool fallThroughEcall = lastInstruction->getMnemonic() == "ecall" &&
+                                      !isExitEcall(instructions);
+
+        if (lastInstruction->getIsReturn() && !fallThroughEcall) {
             continue;
         }
 
-        // Jump instruction
-        if (lastInstruction->getIsJump()) {
+        // Jump instruction (a falling-through ecall is handled as a normal instruction below)
+        if (lastInstruction->getIsJump() && !fallThroughEcall) {
             bool isCall = lastInstruction->getIsCall();
 
             std::vector<BasicBlock*> targets;
