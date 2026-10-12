@@ -51,9 +51,9 @@ int main() {
 
     cout << "File : "<<  filePath << "\n\n";
 
-    Parser parser(filePath);
+    Parser parser;
 
-    parser.parse();
+    parser.parse(filePath);
 
     cout << "Total parsed lines : "
          << parser.getLines().size()

@@ -12,11 +12,7 @@
 
 class Parser {
 private:
-    std::string file_path;
-
     std::vector<AssemblyLine*> lines;
-
-    Instruction* createInstruction(const std::string& line,int line_number);
 
     int findLabelEnd(const std::string& line);
     bool isDirective(const std::string& line);
@@ -24,12 +20,16 @@ private:
     int findInlineComment(const std::string& line);
 
 public:
-    Parser(const std::string& file_path);
+    Parser() = default;
 
     ~Parser();
 
-    void parse();
-    void setControlFlowInfo(Instruction* instruction);
+    void parse(const std::string& file_path);
+
+    // Usable without a Parser object, e.g. Parser::makeInstruction("li x7, 15", 10)
+    static Instruction* createInstruction(const std::string& line, int line_number);
+    static void setControlFlowInfo(Instruction* instruction);
+    static Instruction* makeInstruction(const std::string& line, int line_number);
 
     const std::vector<AssemblyLine*>& getLines() const;
     std::vector<Instruction*> getInstructions() const;

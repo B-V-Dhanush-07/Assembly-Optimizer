@@ -44,8 +44,8 @@ int main(int argc, char* argv[]) {
         // 1. Parse the assembly file.
 
         cout << "File : "<<  argv[1] << "\n\n";
-        Parser parser(filePath);
-        parser.parse();
+        Parser parser;
+        parser.parse(filePath);
 
         // 2. Build basic blocks.
         BasicBlockBuilder blockBuilder(parser.getLines());

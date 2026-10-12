@@ -31,10 +31,10 @@ int main(int argc, char* argv[]) {
     // 1. Parse assembly file
     // ============================================================
 
-    Parser parser(filePath);
+    Parser parser;
 
     try {
-        parser.parse();
+        parser.parse(filePath);
     } catch (const exception& e) {
         cerr << "Error: " << e.what() << "\n";
         return 1;

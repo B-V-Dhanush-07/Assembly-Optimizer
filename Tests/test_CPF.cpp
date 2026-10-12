@@ -23,8 +23,8 @@ int main(int argc, char* argv[]) {
         std::cout << "Input file: " << filePath << "\n\n";
 
         // 2. Parse the input assembly file
-        Parser parser(filePath);
-        parser.parse();
+        Parser parser;
+        parser.parse(filePath);
 
         const std::vector<AssemblyLine*>& lines = parser.getLines();
 

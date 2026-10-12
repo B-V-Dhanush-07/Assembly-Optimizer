@@ -19,8 +19,6 @@
 #include <cctype>
 #include <stdexcept>
 
-Parser::Parser(const std::string& file_path): file_path(file_path) {}
-
 Parser::~Parser() {
     for (AssemblyLine* line : lines) {
         delete line;
@@ -211,7 +209,13 @@ Instruction* Parser::createInstruction(const std::string& line,int line_number) 
     return new Instruction(line,line_number);
 }
 
-void Parser::parse() {
+void Parser::parse(const std::string& file_path) {
+    // Allow reusing one Parser for several files
+    for (AssemblyLine* existing : lines) {
+        delete existing;
+    }
+    lines.clear();
+
     std::ifstream file(file_path);
 
     if (!file.is_open()) {
@@ -335,6 +339,12 @@ void Parser::parse() {
     }
 
     file.close();
+}
+
+Instruction* Parser::makeInstruction(const std::string& line, int line_number) {
+    Instruction* instruction = createInstruction(line, line_number);
+    setControlFlowInfo(instruction);
+    return instruction;
 }
 
 void Parser::setControlFlowInfo(Instruction* instruction) {

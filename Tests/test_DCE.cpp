@@ -125,8 +125,8 @@ int main(int argc, char* argv[]) {
 
         cout << "File : "<<  argv[1] << "\n\n";
 
-        Parser parser(argv[1]);
-        parser.parse();
+        Parser parser;
+        parser.parse(argv[1]);
 
         // 2. Build basic blocks.
         BasicBlockBuilder builder(parser.getLines());
