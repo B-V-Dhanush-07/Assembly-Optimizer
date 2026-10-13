@@ -75,9 +75,7 @@ namespace {
     // Anything we refuse to reason across.
     bool isBarrier(Instruction* in) {
         const std::string b = baseMnemonic(in->getMnemonic());
-        return isControlFlow(b) || startsWith(b, "csr") || startsWith(b, "fence") ||
-            startsWith(b, "amo") || startsWith(b, "lr.") || startsWith(b, "sc.") ||
-            b == "sfence.vma";
+        return isControlFlow(b) || startsWith(b, "csr") || startsWith(b, "fence") || startsWith(b, "amo") || startsWith(b, "lr.") || startsWith(b, "sc.") || b == "sfence.vma";
     }
 
     bool isStoreMnemonic(const std::string& b) {
@@ -121,8 +119,7 @@ namespace {
         return isCompressed(m) && implicitDestRead.count(baseMnemonic(m)) != 0 && in->getNormalizedDestination() == reg;
     }
 
-    // True if instructions strictly between i and j are all "quiet" with respect
-    // to the given registers: no barrier and none of them writes a watched register.
+    // True if instructions strictly between i and j are all "quiet" with respect to the given registers: no barrier and none of them writes a watched register.
     bool quietBetween(const Insts& ins, std::size_t i, std::size_t j,const std::vector<std::string>& watched) {
         for (std::size_t k = i + 1; k < j; ++k) {
             Instruction* in = ins[k];
@@ -151,12 +148,9 @@ namespace {
         return true;
     }
 
-}  // namespace
+}
 
-// ---------------------------------------------------------------------------
 // Copy recognition
-// ---------------------------------------------------------------------------
-
 bool Peephole_Optimization::getCopy(Instruction* in, std::string& dest, std::string& src) const {
     if (in == nullptr) {
         return false;
@@ -241,10 +235,7 @@ bool Peephole_Optimization::getCopy(Instruction* in, std::string& dest, std::str
     return false;
 }
 
-// ---------------------------------------------------------------------------
 // Single-instruction rule
-// ---------------------------------------------------------------------------
-
 bool Peephole_Optimization::isNoOp(Instruction* in) const {
     if (in == nullptr) {
         return false;
@@ -257,8 +248,7 @@ bool Peephole_Optimization::isNoOp(Instruction* in) const {
         return true;
     }
 
-    // Pure computation whose result goes to x0 is discarded.
-    // (Loads/jumps are excluded: they can fault or change control flow.)
+    // Pure computation whose result goes to x0 is discarded. (Loads/jumps are excluded: they can fault or change control flow.)
     const std::string dest = in->getNormalizedDestination();
     if (isZeroName(dest) && isPureWriter(b)) {
         return true;
@@ -273,10 +263,7 @@ bool Peephole_Optimization::isNoOp(Instruction* in) const {
     return false;
 }
 
-// ---------------------------------------------------------------------------
 // Window rules
-// ---------------------------------------------------------------------------
-
 bool Peephole_Optimization::isDeadDefinition(const Insts& ins, std::size_t i, std::size_t end) const {
     Instruction* cur = ins[i];
     if (cur == nullptr) {
@@ -322,8 +309,7 @@ bool Peephole_Optimization::isRedundantCopyPair(const Insts& ins, std::size_t i,
         return false;
     }
 
-    // THE FIX: a and b must still be equal when the second copy executes,
-    // so nothing between the two copies may modify either register.
+    // THE FIX: a and b must still be equal when the second copy executes,so nothing between the two copies may modify either register.
     return quietBetween(ins, i, j, {a, b});
 }
 
@@ -419,10 +405,7 @@ bool Peephole_Optimization::isDeadStore(const Insts& ins, std::size_t i, std::si
     return true;
 }
 
-// ---------------------------------------------------------------------------
 // Driver
-// ---------------------------------------------------------------------------
-
 void Peephole_Optimization::printRemoval(Instruction* instruction, const std::string& reason) const {
     if (instruction == nullptr) {
         return;
@@ -488,11 +471,14 @@ void Peephole_Optimization::optimizeBlock(BasicBlock* block, std::size_t windowS
 
                 if (isRedundantCopyPair(ins, i, j)) {
                     removeIt(cand, "redundant copy (registers already equal)");
-                } else if (isDuplicateComputation(ins, i, j)) {
+                }
+                else if (isDuplicateComputation(ins, i, j)) {
                     removeIt(cand, "same computation repeated with unchanged inputs");
-                } else if (isRedundantReload(ins, i, j)) {
+                } 
+                else if (isRedundantReload(ins, i, j)) {
                     removeIt(cand, "reload of a value still held in the register");
-                } else if (removable && isDeadStore(ins, i, j)) {
+                } 
+                else if (removable && isDeadStore(ins, i, j)) {
                     removeIt(cur, "store overwritten before it is read");
                 }
             }

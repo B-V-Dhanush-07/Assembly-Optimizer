@@ -2,8 +2,8 @@
 #include <string>
 #include <vector>
 
-#include "../Process/Parser.h"
-#include "../Process/AssemblyLines/Instruction.h"
+#include "../src/Parser.h"
+#include "../src/AssemblyLines/Instruction.h"
 
 using namespace std;
 
@@ -20,7 +20,7 @@ static string joinRegs(const vector<string>& regs) {
 
 int main(int argc, char* argv[]) {
 
-    string filePath = "Tests/Assembly1.s";
+    string filePath = "tests/Assembly1.s";
 
     // Optional: ./test2 other_file.s
     if (argc > 1) filePath = argv[1];

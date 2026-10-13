@@ -1,4 +1,4 @@
-File : Tests/Assembly2.s
+File : tests/Assembly2.s
 
 Total parsed lines : 72
 

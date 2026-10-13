@@ -1,0 +1,58 @@
+Input file: ./tests/Assembly_PO.s
+Basic blocks created: 4
+[Peephole Optimization] Instruction removed
+  Line: 13
+  Instruction: add     x0, a0, a1              
+  Reason: no-op / result discarded
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 15
+  Instruction: mv      t0, t0                  
+  Reason: no-op / result discarded
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 16
+  Instruction: addi    t1, t1, 0               
+  Reason: no-op / result discarded
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 18
+  Instruction: andi    t3, t3, -1              
+  Reason: no-op / result discarded
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 23
+  Instruction: sub     t4, a0, a1              
+  Reason: result overwritten before it is read
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 42
+  Instruction: mv      t0, t1                  
+  Reason: redundant copy (registers already equal)
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 50
+  Instruction: mv      t3, t2                  
+  Reason: redundant copy (registers already equal)
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 56
+  Instruction: mul     t4, a0, a1              
+  Reason: result overwritten before it is read
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 74
+  Instruction: lw      t0, 0(sp)               
+  Reason: reload of a value still held in the register
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 79
+  Instruction: fld     ft0, 16(sp)             
+  Reason: reload of a value still held in the register
+----------------------------------------
+[Peephole Optimization] Instruction removed
+  Line: 84
+  Instruction: sd      t1, 8(sp)               
+  Reason: store overwritten before it is read
+----------------------------------------
+Peephole optimization test completed.

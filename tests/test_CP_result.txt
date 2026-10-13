@@ -1,4 +1,4 @@
-Input file: ./Tests/Assembly_CP.s
+Input file: ./tests/Assembly_CP.s
 
 Basic blocks created: 5
 EBBs created: 2

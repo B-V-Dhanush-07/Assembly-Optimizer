@@ -1,4 +1,4 @@
-File : ./Tests/Assembly_DCE.s
+File : ./tests/Assembly_DCE.s
 
 
 ========== BEFORE DEAD CODE ELIMINATION ==========

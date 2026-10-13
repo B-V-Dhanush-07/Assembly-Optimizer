@@ -9,16 +9,11 @@
 
 class Peephole_Optimization {
 private:
-    // Single-instruction rules ---------------------------------------------
-
-    // Instruction is a no-op (nop, mv x,x, addi x,x,0, ... or writes only to zero).
+    // Instruction is a no-op (nop, mv x,x, addi x,x,0).
     bool isNoOp(Instruction* instruction) const;
 
-    // Recognizes copy-like instructions (mv, addi rd,rs,0, add rd,rs,zero,
-    // ori rd,rs,0, slli rd,rs,0, ...) and returns their destination/source.
+    // Recognizes copy-like instructions (mv, addi rd,rs,0, add rd,rs,zero, ori rd,rs,0, slli rd,rs,0) and returns their destination/source.
     bool getCopy(Instruction* instruction, std::string& dest, std::string& src) const;
-
-    // Window rules (instructions[i] and instructions[j], i < j) --------------
 
     // Pure instruction whose result is overwritten before anyone reads it.
     bool isDeadDefinition(const std::vector<Instruction*>& ins, std::size_t i, std::size_t end) const;

@@ -1,4 +1,4 @@
-Input file: ./Tests/Assembly_ECS.s
+Input file: ./tests/Assembly_ECS.s
 Basic blocks created: 1
 [Common Subexpression Elimination] Instruction changed
   Line: 9

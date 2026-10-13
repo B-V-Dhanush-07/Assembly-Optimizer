@@ -2,12 +2,12 @@
 #include <string>
 #include <vector>
 
-#include "../Process/Elim_Common_SubExp.h"
-#include "../Process/Parser.h"
-#include "../Process/BasicBlockBuilder.h"
-#include "../Process/ControlFlowGraph.h"
-#include "../Process/ExtendedBasicBlock.h"
-#include "../Process/ExtendedBasicBlockBuilder.h"
+#include "../src/Elim_Common_SubExp.h"
+#include "../src/Parser.h"
+#include "../src/BasicBlockBuilder.h"
+#include "../src/ControlFlowGraph.h"
+#include "../src/ExtendedBasicBlock.h"
+#include "../src/ExtendedBasicBlockBuilder.h"
 
 // Include your EBB builder header as well, if your project has one.
 

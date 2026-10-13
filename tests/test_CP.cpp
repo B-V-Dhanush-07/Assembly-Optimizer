@@ -3,16 +3,16 @@
 #include <vector>
 #include <exception>
 
-#include "../Process/Parser.h"
-#include "../Process/BasicBlockBuilder.h"
-#include "../Process/ControlFlowGraph.h"
-#include "../Process/ExtendedBasicBlock.h"
-#include "../Process/ExtendedBasicBlockBuilder.h"
-#include "../Process/Copy_Prop.h"
+#include "../src/Parser.h"
+#include "../src/BasicBlockBuilder.h"
+#include "../src/ControlFlowGraph.h"
+#include "../src/ExtendedBasicBlock.h"
+#include "../src/ExtendedBasicBlockBuilder.h"
+#include "../src/Copy_Prop.h"
 
 int main(int argc, char* argv[]) {
     const std::string filePath =
-        (argc > 1) ? argv[1] : "Tests/Assembly_CopyProp.s";
+        (argc > 1) ? argv[1] : "tests/Assembly_CopyProp.s";
 
     try {
         std::cout << "Input file: " << filePath << "\n\n";

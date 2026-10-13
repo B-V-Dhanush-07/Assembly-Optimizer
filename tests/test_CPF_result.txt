@@ -1,6 +1,6 @@
 ========== Constant Propagation Test ==========
 
-Input file: ./Tests/Assembly_CPF.s
+Input file: ./tests/Assembly_CPF.s
 
 Basic blocks created: 9
 EBBs created: 4

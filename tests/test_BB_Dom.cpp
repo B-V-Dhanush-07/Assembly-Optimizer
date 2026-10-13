@@ -3,17 +3,17 @@
 #include <set>
 #include <string>
 
-#include "../Process/Parser.h"
-#include "../Process/BasicBlockBuilder.h"
-#include "../Process/ControlFlowGraph.h"
-#include "../Process/ExtendedBasicBlock.h"
-#include "../Process/ExtendedBasicBlockBuilder.h"
-#include "../Process/DepthFirstSearch.h"
-#include "../Process/DominanceBuilder.h"
-#include "../Process/Elim_Unreach_Code.h"
+#include "../src/Parser.h"
+#include "../src/BasicBlockBuilder.h"
+#include "../src/ControlFlowGraph.h"
+#include "../src/ExtendedBasicBlock.h"
+#include "../src/ExtendedBasicBlockBuilder.h"
+#include "../src/DepthFirstSearch.h"
+#include "../src/DominanceBuilder.h"
+#include "../src/Elim_Unreach_Code.h"
 
-#include "../Process/AssemblyLines/Instruction.h"
-#include "../Process/AssemblyLines/Label.h"
+#include "../src/AssemblyLines/Instruction.h"
+#include "../src/AssemblyLines/Label.h"
 
 using namespace std;
 
@@ -42,7 +42,7 @@ void printOrder(
 // ============================================================
 
 int main() {
-    string filePath = "Tests/Assembly2.s";
+    string filePath = "tests/Assembly2.s";
 
 
     // ============================================================
