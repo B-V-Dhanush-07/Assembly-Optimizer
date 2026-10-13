@@ -328,6 +328,4 @@ void Copy_Prop::run(const std::vector<ExtendedBasicBlock>& ebbs) {
             outCopies[block] = copies;
         }
     }
-
-    // CFG and liveness recomputation will be handled in main().
 }

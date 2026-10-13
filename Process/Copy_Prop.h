@@ -2,8 +2,6 @@
 #define COPY_PROP_H
 
 #include "ExtendedBasicBlock.h"
-#include "ControlFlowGraph.h"
-#include "LivenessAnalysis.h"
 #include "AssemblyLines/Instruction.h"
 #include "DepthFirstSearch.h"
 
