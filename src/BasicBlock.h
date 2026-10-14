@@ -9,8 +9,7 @@
 
 class BasicBlock;
 
-// Orders blocks by id (not by pointer value) so sets of blocks iterate and print
-// in the same order on every run.
+// Orders blocks by id (not by pointer value) so sets of blocks iterate and print in the same order on every run.
 struct BlockIdLess {
     bool operator()(const BasicBlock* a, const BasicBlock* b) const;
 };
@@ -33,6 +32,7 @@ public:
     int getId() const;
 
     Instruction* getLeader() const;
+    void setLeader(Instruction* newLeader);
 
     const std::vector<Label*>& getLabels() const;
     const std::vector<Instruction*>& getInstructions() const;

@@ -25,6 +25,12 @@ public:
     BasicBlock* getEntry() const;
 
     void removeBlock(BasicBlock* block);
+
+    // Insert a new block right before 'before' (program order). before == nullptr appends.
+    void insertBlock(BasicBlock* block, BasicBlock* before);
+
+    // Throw away every edge and build them again (call after blocks or jumps changed).
+    void rebuild();
 };
 
 #endif

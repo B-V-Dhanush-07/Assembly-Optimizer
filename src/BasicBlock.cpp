@@ -14,6 +14,10 @@ Instruction* BasicBlock::getLeader() const {
     return leader;
 }
 
+void BasicBlock::setLeader(Instruction* newLeader) {
+    leader = newLeader;
+}
+
 const std::vector<Label*>& BasicBlock::getLabels() const {
     return labels;
 }

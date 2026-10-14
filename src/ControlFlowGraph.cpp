@@ -202,8 +202,7 @@ void ControlFlowGraph::build() {
         // Return instruction (return edges are added after this loop).
         // An ecall that is not an exit syscall returns to the next instruction,
         // so it is NOT a terminator: it falls through like a normal instruction.
-        const bool fallThroughEcall = lastInstruction->getMnemonic() == "ecall" &&
-                                      !isExitEcall(instructions);
+        const bool fallThroughEcall = lastInstruction->getMnemonic() == "ecall" && !isExitEcall(instructions);
 
         if (lastInstruction->getIsReturn() && !fallThroughEcall) {
             continue;
@@ -339,4 +338,23 @@ void ControlFlowGraph::removeBlock(BasicBlock* block) {
     if (it != blocks.end()) {
         blocks.erase(it);
     }
+}
+
+void ControlFlowGraph::insertBlock(BasicBlock* block, BasicBlock* before) {
+    if (block == nullptr) {
+        return;
+    }
+
+    auto it = std::find(blocks.begin(), blocks.end(), before);
+
+    // before == nullptr (or not found) appends at the end of the program.
+    blocks.insert(it, block);
+}
+
+void ControlFlowGraph::rebuild() {
+    for (BasicBlock* block : blocks) {
+        block->clearEdges();
+    }
+
+    build();
 }
