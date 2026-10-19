@@ -6,20 +6,20 @@
 #include <sstream>
 #include <string>
 
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/ControlFlowGraph.h"
-#include "../src/ExtendedBasicBlockBuilder.h"
-#include "../src/LivenessAnalysis.h"
-#include "../src/Elim_Unreach_Code.h"
-#include "../src/Constant_Prop_Flod.h"
-#include "../src/Copy_Prop.h"
-#include "../src/Elim_Common_SubExp.h"
-#include "../src/Peephole_Optimization.h"
-#include "../src/Elim_Dead_Code.h"
-#include "../src/Loop_Invariant_Motion.h"
-#include "../src/Loop_Unrolling.h"
-#include "../src/AssemblyWriter.h"
+#include "src/Parser.h"
+#include "src/BasicBlockBuilder.h"
+#include "src/ControlFlowGraph.h"
+#include "src/ExtendedBasicBlockBuilder.h"
+#include "src/LivenessAnalysis.h"
+#include "src/Elim_Unreach_Code.h"
+#include "src/Constant_Prop_Flod.h"
+#include "src/Copy_Prop.h"
+#include "src/Elim_Common_SubExp.h"
+#include "src/Peephole_Optimization.h"
+#include "src/Elim_Dead_Code.h"
+#include "src/Loop_Invariant_Motion.h"
+#include "src/Loop_Unrolling.h"
+#include "src/AssemblyWriter.h"
 
 int main(int argc, char* argv[]) {
     if (argc < 3) {
