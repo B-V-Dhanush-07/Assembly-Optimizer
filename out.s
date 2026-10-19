@@ -1,6 +1,6 @@
 # Optimized by Assembly-Optimizer
 .text
-.globl main
+.global main
 
 main:
     # constant folding: t0 = 10, t1 = 5, t2 = 15, t3 = 20

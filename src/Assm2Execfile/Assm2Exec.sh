@@ -85,7 +85,7 @@ if [[ -z "$ENTRY" ]]; then
         fi
     fi
 fi
-
+ 
 
 
 # 2. Link -> gives the executable file
