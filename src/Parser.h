@@ -18,7 +18,7 @@ private:
     bool isDirective(const std::string& line);
     bool isCommentOrBlank(const std::string& line);
     int findInlineComment(const std::string& line);
-
+    void detectRegisterStyle();
 public:
     Parser() = default;
 
@@ -26,7 +26,9 @@ public:
 
     void parse(const std::string& file_path);
 
-    // Usable without a Parser object, e.g. Parser::makeInstruction("li x7, 15", 10)
+    // Usable without a Parser object, e.g. Parser::makeInstruction("li x7, 15", 10).
+    // makeInstruction re-spells the registers in the style the parsed file used
+    // (x1/f10 or ABI names), so new/rewritten code matches the original.
     static Instruction* createInstruction(const std::string& line, int line_number);
     static void setControlFlowInfo(Instruction* instruction);
     static Instruction* makeInstruction(const std::string& line, int line_number);

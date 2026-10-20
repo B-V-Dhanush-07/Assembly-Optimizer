@@ -19,6 +19,7 @@ private:
     int id;
 
     Instruction* leader;
+    Instruction* sourceLeader;   // first instruction the block had when it was built (follows replacements, not moves)
 
     std::vector<Label*> labels;
     std::vector<Instruction*> instructions;
@@ -32,6 +33,7 @@ public:
     int getId() const;
 
     Instruction* getLeader() const;
+    Instruction* getSourceLeader() const;
     void setLeader(Instruction* newLeader);
 
     const std::vector<Label*>& getLabels() const;
@@ -44,6 +46,10 @@ public:
     void addInstruction(Instruction* instruction);
     void removeInstruction(Instruction* instruction);
     void changeInstruction(Instruction* oldInstruction,Instruction* newInstruction);
+
+    // Replaces the whole instruction list (same instructions, new order, or with some
+    // added/removed) and keeps the leader pointing at the new first instruction.
+    void setInstructions(const std::vector<Instruction*>& newInstructions);
 
     void addSuccessor(BasicBlock* block);
     void addPredecessor(BasicBlock* block);

@@ -13,6 +13,7 @@
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -222,6 +223,15 @@ void AssemblyWriter::write(std::ostream& out) const {
                     best = std::min(best, p);
                 }
             }
+            // The block's original first instruction may have been moved out (hoisted above a
+            // branch, scheduled elsewhere) or deleted: its source position still marks where
+            // the block starts, so comments in front of it stay with this block.
+            if (blocks[b]->getSourceLeader() != nullptr) {
+                const int p = positionOf(blocks[b]->getSourceLeader());
+                if (p >= 0) {
+                    best = std::min(best, p);
+                }
+            }
         }
         anchor[b] = (best == INT_MAX) ? -1 : best;
     }
@@ -240,11 +250,17 @@ void AssemblyWriter::write(std::ostream& out) const {
         out << options.header << '\n';
     }
 
+    // 'emitted' lets a comment/directive be printed ahead of its own instruction even when
+    // a pass (e.g. instruction scheduling) moved that instruction away from its source order.
+    std::vector<bool> emitted(nonCode.size(), false);
     std::size_t cursor = 0;
 
     auto flushUpTo = [&](int limit) {
         while (cursor < nonCode.size() && nonCode[cursor].index < limit) {
-            out << nonCode[cursor].text << '\n';
+            if (!emitted[cursor]) {
+                out << nonCode[cursor].text << '\n';
+                emitted[cursor] = true;
+            }
             ++cursor;
         }
     };
@@ -266,11 +282,48 @@ void AssemblyWriter::write(std::ostream& out) const {
             out << trim(label->getRawLine()) << '\n';
         }
 
-        for (const Instruction* instruction : block->getInstructions()) {
-            // Comments that sat between this block's own instructions stay in place.
-            const int p = positionOf(instruction);
-            if (spanStart >= 0 && p >= spanStart && p < spanEnd) {
-                flushUpTo(p);
+        const std::vector<Instruction*>& instructions = block->getInstructions();
+
+        // Whole-line comments and directives that sit between this block's instructions
+        // belong to the instruction that FOLLOWS them in the source. Work that out from the
+        // source order, then print them right before that instruction wherever the pass
+        // put it: a reordered/hoisted/removed instruction never strands its comments.
+        std::vector<std::vector<std::size_t>> attached(instructions.size());
+
+        if (spanStart >= 0) {
+            std::vector<std::pair<int, std::size_t>> sourceOrder;       // (source position, slot)
+            for (std::size_t k = 0; k < instructions.size(); ++k) {
+                const int p = positionOf(instructions[k]);
+                if (p >= spanStart && p < spanEnd) {
+                    sourceOrder.push_back({p, k});
+                }
+            }
+            std::stable_sort(sourceOrder.begin(), sourceOrder.end(),
+                [](const std::pair<int, std::size_t>& a, const std::pair<int, std::size_t>& b) { return a.first < b.first; });
+
+            int previous = spanStart - 1;
+            std::size_t scan = cursor;
+            for (const auto& entry : sourceOrder) {
+                while (scan < nonCode.size() && nonCode[scan].index <= previous) {
+                    ++scan;
+                }
+                for (std::size_t j = scan; j < nonCode.size() && nonCode[j].index < entry.first; ++j) {
+                    if (!emitted[j]) {
+                        attached[entry.second].push_back(j);
+                    }
+                }
+                previous = std::max(previous, entry.first);
+            }
+        }
+
+        for (std::size_t k = 0; k < instructions.size(); ++k) {
+            const Instruction* instruction = instructions[k];
+
+            for (std::size_t j : attached[k]) {
+                if (!emitted[j]) {
+                    out << nonCode[j].text << '\n';
+                    emitted[j] = true;
+                }
             }
             out << pad << trim(instruction->getRawLine())
                 << takeInline(instruction->getLineNumber()) << '\n';

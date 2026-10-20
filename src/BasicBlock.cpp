@@ -4,6 +4,7 @@
 BasicBlock::BasicBlock(int id, Instruction* leader) {
     this->id = id;
     this->leader = leader;
+    this->sourceLeader = leader;
 }
 
 int BasicBlock::getId() const {
@@ -12,6 +13,10 @@ int BasicBlock::getId() const {
 
 Instruction* BasicBlock::getLeader() const {
     return leader;
+}
+
+Instruction* BasicBlock::getSourceLeader() const {
+    return sourceLeader;
 }
 
 void BasicBlock::setLeader(Instruction* newLeader) {
@@ -64,9 +69,20 @@ void BasicBlock::changeInstruction(Instruction* oldInstruction,Instruction* newI
             if (leader == oldInstruction) {
                 leader = newInstruction;
             }
+            if (sourceLeader == oldInstruction) {
+                sourceLeader = newInstruction;
+            }
 
             return;
         }
+    }
+}
+
+void BasicBlock::setInstructions(const std::vector<Instruction*>& newInstructions) {
+    instructions = newInstructions;
+
+    if (!instructions.empty()) {
+        leader = instructions.front();
     }
 }
 

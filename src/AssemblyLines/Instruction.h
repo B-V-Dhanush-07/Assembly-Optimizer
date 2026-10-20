@@ -60,6 +60,34 @@ public:
     // withCallArgs=false skips the a0-a7/fa0-fa7 reads of a call or tail call
     // (use it when the callee is a block in the CFG). ecall always reads a0-a7.
     std::vector<std::string> getNormalizedSources(bool withCallArgs = true);
+
+    // ---- register naming style (numeric x1/f10 versus ABI ra/fa0) ----------------
+    // The style is detected once from the input file (Parser::parse). Every
+    // instruction a pass builds afterwards goes through Parser::makeInstruction,
+    // which calls applyRegisterStyle() so new/rewritten code is spelled the way
+    // the original program was.
+    enum class RegisterStyle { Abi, Numeric };
+
+    struct RegisterStyles {
+        bool detected = false;                       // false: leave text untouched
+        RegisterStyle integer = RegisterStyle::Abi;  // x0-x31 versus zero/ra/sp/t0/a0/s0...
+        RegisterStyle floating = RegisterStyle::Abi; // f0-f31 versus ft0/fa0/fs0...
+    };
+
+    static bool isRegisterName(const std::string& token);            // any spelling
+    static bool isNumericRegisterName(const std::string& token);     // x0-x31, f0-f31
+    static bool isFloatRegisterName(const std::string& token);       // f0-f31 or ft/fa/fs
+    static std::string formatRegister(const std::string& reg, const RegisterStyles& styles);
+
+    // Counts how the registers of one instruction are spelled (used for detection).
+    static void countRegisterForms(const std::string& line, int& intAbi, int& intNumeric, int& fpAbi, int& fpNumeric);
+
+    static void setRegisterStyles(const RegisterStyles& styles);
+    static const RegisterStyles& getRegisterStyles();
+
+    // Re-spells every register of an instruction line in the detected style.
+    // Labels, immediates and the mnemonic are left alone. No-op if nothing was detected.
+    static std::string applyRegisterStyle(const std::string& line);
 };
 
 #endif

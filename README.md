@@ -38,7 +38,9 @@ Give one pass, or several separated by commas with no spaces. Use `all` to run e
 | `dce` | Dead code elimination |
 | `licm` | Loop-invariant code motion |
 | `lu` | Loop unrolling |
-| `all` | All of the above, in this order |
+| `sched` | Instruction scheduling inside each basic block (list scheduling, critical-path priority) |
+| `schedx` | `sched` plus hoisting safe instructions above a branch inside an EBB (not part of `all`) |
+| `all` | Everything above except `schedx`, in this order |
 
 ## Examples
 
@@ -47,6 +49,8 @@ Give one pass, or several separated by commas with no spaces. Use `all` to run e
 ./asmopt demo.s out.s all             # every pass
 ./asmopt demo.s out.s po,dce          # peephole, then dead code
 ./asmopt demo.s out.s licm            # one pass
+./asmopt demo.s out.s sched           # reorder instructions to hide load/mul/div latency
+./asmopt demo.s out.s schedx          # also move safe instructions above branches
 ```
 
 View the result:
@@ -94,6 +98,7 @@ No output from `diff` means it matches. Keep the `./` before `tests/` in the pat
 | `test_PO` | `Assembly_PO.s` | Peephole optimization |
 | `test_NLD` | `Assembly_NLD.s` | Natural loop detection |
 | `test_LU` | `Assembly_LU.s` | Loop unrolling |
+| `test_IS` | `Assembly_IS.s` | Instruction scheduling (run `./bin/test_IS ./tests/Assembly_IS.s x` to match the saved result) |
 
 ## Cleaning up
 
@@ -102,6 +107,29 @@ make clean
 ```
 
 Removes `build/`, `bin/` and `asmopt`.
+
+## Instruction scheduling
+
+`sched` builds a dependence DAG for every basic block (RAW, WAR and WAW register dependences, plus
+ordering between loads/stores that may touch the same memory) and list-schedules it, always picking the
+ready instruction with the longest latency-weighted path to the end of the block. Latencies come from a
+simple in-order pipeline model (load-use 2 cycles, mul 3, div 20, FP add/mul 4, ...); they live in
+`Instruction_Scheduling::Latencies`. A new order is kept only when the modelled cycle count drops.
+The branch/jump at the end of a block stays last; calls, atomics, fences, CSR access and unknown
+instructions are barriers, and so is a directive in the middle of a block.
+
+`schedx` lets an instruction at the top of a branch's single-predecessor successor move above the branch if
+it cannot fault (plain integer ALU, no load/store/FP), its result is dead on the other path (liveness),
+the branch does not read it, and it fits into an idle pipeline slot so the other path never gets slower.
+
+## Output formatting
+
+- Comments, directives and labels are re-attached to the right block when a pass moves instructions:
+  a whole-line comment or directive between two instructions travels with the instruction after it; an
+  inline `# note` stays on its own instruction.
+- Instructions that a pass creates or rewrites use the register spelling of the input file: if the program
+  uses `x5`/`f10` they are written that way, if it uses `t0`/`fa0` they are written with ABI names
+  (integer and floating-point registers are decided separately, by majority).
 
 ## Notes
 

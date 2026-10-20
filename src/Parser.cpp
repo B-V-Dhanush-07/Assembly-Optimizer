@@ -215,7 +215,7 @@ void Parser::parse(const std::string& file_path) {
         delete existing;
     }
     lines.clear();
-
+    Instruction::setRegisterStyles(Instruction::RegisterStyles());   // "not detected" until the file is read
     std::ifstream file(file_path);
 
     if (!file.is_open()) {
@@ -339,10 +339,33 @@ void Parser::parse(const std::string& file_path) {
     }
 
     file.close();
+
+    detectRegisterStyle();
 }
 
+// Looks at how the program spells its registers (x5 / f10 versus t0 / fa0) and remembers
+// the majority per register class, so instructions created later by the passes use the
+// same spelling. Ties and "no evidence" fall back to the ABI names.
+void Parser::detectRegisterStyle() {
+    int intAbi = 0, intNumeric = 0, fpAbi = 0, fpNumeric = 0;
+
+    for (AssemblyLine* line : lines) {
+        if (dynamic_cast<Instruction*>(line) != nullptr) {
+            Instruction::countRegisterForms(line->getRawLine(), intAbi, intNumeric, fpAbi, fpNumeric);
+        }
+    }
+
+    Instruction::RegisterStyles styles;
+    styles.detected = true;
+    styles.integer  = (intNumeric > intAbi) ? Instruction::RegisterStyle::Numeric : Instruction::RegisterStyle::Abi;
+    styles.floating = (fpNumeric  > fpAbi)  ? Instruction::RegisterStyle::Numeric : Instruction::RegisterStyle::Abi;
+    Instruction::setRegisterStyles(styles);
+}
+
+// Builds an instruction the passes create or rewrite after parsing. The text is first
+// re-spelled in the register style of the input program.
 Instruction* Parser::makeInstruction(const std::string& line, int line_number) {
-    Instruction* instruction = createInstruction(line, line_number);
+    Instruction* instruction = createInstruction(Instruction::applyRegisterStyle(line), line_number);
     setControlFlowInfo(instruction);
     return instruction;
 }

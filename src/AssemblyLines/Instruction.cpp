@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_set>
 #include <unordered_map>
+#include <cctype>
 
 Instruction::Instruction(const std::string& line,int line_number): AssemblyLine(line,line_number){
     mnemonic = findMnemonic();
@@ -194,5 +195,155 @@ std::vector<std::string> Instruction::getNormalizedSources(bool withCallArgs) {
         }
     }
 
+    return result;
+}
+
+
+// ======================= register naming style =======================
+
+namespace {
+
+    Instruction::RegisterStyles g_registerStyles;
+
+    // canonical ABI name -> numeric name (zero -> x0, fa0 -> f10, ...)
+    const std::unordered_map<std::string, std::string>& abiToNumeric() {
+        static const std::unordered_map<std::string, std::string> table = [] {
+            std::unordered_map<std::string, std::string> m;
+            for (int i = 0; i < 32; ++i) {
+                m[Instruction::normalizeRegister("x" + std::to_string(i))] = "x" + std::to_string(i);
+                m[Instruction::normalizeRegister("f" + std::to_string(i))] = "f" + std::to_string(i);
+            }
+            return m;
+        }();
+        return table;
+    }
+
+    bool isIdentChar(char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.' || c == '$';
+    }
+
+} // namespace
+
+bool Instruction::isNumericRegisterName(const std::string& token) {
+    if (token.size() < 2 || token.size() > 3 || (token[0] != 'x' && token[0] != 'f')) {
+        return false;
+    }
+    for (std::size_t i = 1; i < token.size(); ++i) {
+        if (!std::isdigit(static_cast<unsigned char>(token[i]))) {
+            return false;
+        }
+    }
+    if (token.size() == 3 && token[1] == '0') {
+        return false;                                  // "x05" is not a register name
+    }
+    return std::stoi(token.substr(1)) < 32;
+}
+
+bool Instruction::isRegisterName(const std::string& token) {
+    if (token.empty()) {
+        return false;
+    }
+    if (isNumericRegisterName(token)) {
+        return true;
+    }
+    return abiToNumeric().count(token) != 0 || token == "fp";
+}
+
+bool Instruction::isFloatRegisterName(const std::string& token) {
+    if (!isRegisterName(token)) {
+        return false;
+    }
+    if (isNumericRegisterName(token)) {
+        return token[0] == 'f';
+    }
+    return token.size() >= 3 && token[0] == 'f' && (token[1] == 't' || token[1] == 'a' || token[1] == 's');
+}
+
+std::string Instruction::formatRegister(const std::string& reg, const RegisterStyles& styles) {
+    if (!styles.detected || !isRegisterName(reg)) {
+        return reg;
+    }
+    const bool fp = isFloatRegisterName(reg);
+    const RegisterStyle wanted = fp ? styles.floating : styles.integer;
+
+    const std::string abi = normalizeRegister(reg);            // canonical ABI spelling
+    if (wanted == RegisterStyle::Abi) {
+        return abi;
+    }
+    auto it = abiToNumeric().find(abi);
+    return (it != abiToNumeric().end()) ? it->second : reg;
+}
+
+void Instruction::countRegisterForms(const std::string& line, int& intAbi, int& intNumeric, int& fpAbi, int& fpNumeric) {
+    // skip the mnemonic
+    std::size_t pos = line.find_first_not_of(" \t");
+    if (pos == std::string::npos) {
+        return;
+    }
+    pos = line.find_first_of(" \t", pos);
+    if (pos == std::string::npos) {
+        return;
+    }
+    while (pos < line.size()) {
+        if (!isIdentChar(line[pos])) {
+            ++pos;
+            continue;
+        }
+        std::size_t end = pos;
+        while (end < line.size() && isIdentChar(line[end])) {
+            ++end;
+        }
+        const std::string token = line.substr(pos, end - pos);
+        if (isRegisterName(token)) {
+            const bool numeric = isNumericRegisterName(token);
+            if (isFloatRegisterName(token)) {
+                (numeric ? fpNumeric : fpAbi) += 1;
+            } else {
+                (numeric ? intNumeric : intAbi) += 1;
+            }
+        }
+        pos = end;
+    }
+}
+
+void Instruction::setRegisterStyles(const RegisterStyles& styles) {
+    g_registerStyles = styles;
+}
+
+const Instruction::RegisterStyles& Instruction::getRegisterStyles() {
+    return g_registerStyles;
+}
+
+std::string Instruction::applyRegisterStyle(const std::string& line) {
+    if (!g_registerStyles.detected) {
+        return line;
+    }
+
+    // keep everything up to the end of the mnemonic exactly as written
+    std::size_t pos = line.find_first_not_of(" \t");
+    if (pos == std::string::npos) {
+        return line;
+    }
+    pos = line.find_first_of(" \t", pos);
+    if (pos == std::string::npos) {
+        return line;
+    }
+
+    std::string result = line.substr(0, pos);
+    while (pos < line.size()) {
+        if (!isIdentChar(line[pos])) {
+            result += line[pos++];
+            continue;
+        }
+        std::size_t end = pos;
+        while (end < line.size() && isIdentChar(line[end])) {
+            ++end;
+        }
+        const std::string token = line.substr(pos, end - pos);
+        // "%lo(sym)" style relocation names are never registers; everything else is
+        // only touched when the whole token is a register name.
+        result += formatRegister(token, g_registerStyles);
+        pos = end;
+    }
     return result;
 }

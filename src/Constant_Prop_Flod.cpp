@@ -1,4 +1,5 @@
 #include "Constant_Prop_Flod.h"
+#include "Parser.h"
 
 #include "AssemblyLines/Instruction/RtypeInstruction.h"
 #include "AssemblyLines/Instruction/ItypeInstruction.h"
@@ -308,7 +309,7 @@ void Constant_Prop_Flod::foldInstruction(BasicBlock* block,Instruction* instruct
 
     const std::string replacementText = "li " + destination + ", " + std::to_string(value);
 
-    auto* replacement = new PseudoInstruction(replacementText,instruction->getLineNumber());
+    Instruction* replacement = Parser::makeInstruction(replacementText,instruction->getLineNumber());
 
     // Check whether this is a meaningful change.
     if (!change_check(instruction, replacement)) {

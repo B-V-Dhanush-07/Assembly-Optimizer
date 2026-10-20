@@ -17,6 +17,12 @@
      their original order and interleaved with the blocks.
    - Inline comments ("add x1,x2,x3  # note") stay attached to their instruction.
 
+   Comments/directives that sit between the instructions of a block are attached to the
+   instruction that follows them in the source and are printed right before that
+   instruction, wherever a pass (e.g. instruction scheduling) moved it. Comments of an
+   instruction that was deleted fall to the next surviving one; text before a label or
+   after the last instruction stays with its block.
+
    The Parser and the CFG must both still be alive (see Loop_Invariant_Motion and
    Loop_Unrolling, which own the blocks/instructions they create). */
 class AssemblyWriter {

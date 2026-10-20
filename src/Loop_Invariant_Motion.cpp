@@ -127,10 +127,7 @@ std::string Loop_Invariant_Motion::makeUniqueLabelName(const std::string& base) 
 
 
 // Prints the block before and after loop-invariant code motion.
-void Loop_Invariant_Motion::printInfo(
-    BasicBlock* block,
-    const std::vector<Instruction*>& before,
-    const std::string& transformation) const {
+void Loop_Invariant_Motion::printInfo(BasicBlock* block,const std::vector<Instruction*>& before,const std::string& transformation) const {
 
     if (!options.verbose) {
         return;
@@ -147,7 +144,8 @@ void Loop_Invariant_Motion::printInfo(
 
     if (before.empty()) {
         std::cout << "  <empty>\n";
-    } else {
+    } 
+    else {
         for (Instruction* instruction : before) {
             std::cout << "  " << instruction->getRawLine() << "\n";
         }
@@ -159,7 +157,8 @@ void Loop_Invariant_Motion::printInfo(
 
     if (after.empty()) {
         std::cout << "  <empty>\n";
-    } else {
+    } 
+    else {
         for (Instruction* instruction : after) {
             std::cout << "  " << instruction->getRawLine() << "\n";
         }
@@ -173,9 +172,7 @@ void Loop_Invariant_Motion::printInfo(
 // would cut its fall-through edge) and its leader must still be one of its instructions.
 void Loop_Invariant_Motion::fixBlockAfterRemoval(BasicBlock* block) {
     if (block->getInstructions().empty()) {
-        const int line = block->getLabels().empty()
-                       ? 0
-                       : block->getLabels().front()->getLineNumber();
+        const int line = block->getLabels().empty()? 0 : block->getLabels().front()->getLineNumber();
 
         block->addInstruction(makeOwnedInstruction("nop", line));
     }
@@ -191,13 +188,9 @@ void Loop_Invariant_Motion::fixBlockAfterRemoval(BasicBlock* block) {
     }
 }
 
-void Loop_Invariant_Motion::replaceInstruction(
-    BasicBlock* block,
-    Instruction* oldInstruction,
-    Instruction* newInstruction) {
+void Loop_Invariant_Motion::replaceInstruction(BasicBlock* block,Instruction* oldInstruction,Instruction* newInstruction) {
 
     const bool wasLeader = (block->getLeader() == oldInstruction);
-
     block->changeInstruction(oldInstruction, newInstruction);
 
     if (wasLeader) {
@@ -227,35 +220,25 @@ void Loop_Invariant_Motion::printHoist(
 }
 
 
-// Collects the loop's blocks, exits and register definitions.
-// Returns false when the loop must not be touched.
-bool Loop_Invariant_Motion::buildContext(
-    const NaturalLoop& loop,
-    LoopContext& context) const {
+// Collects the loop's blocks, exits and register definitions. Returns false when the loop must not be touched.
+bool Loop_Invariant_Motion::buildContext(const NaturalLoop& loop, LoopContext& context) const {
 
-    context.loop = &loop;
+    context.loop   = &loop;
     context.header = loop.header;
 
-    for (BasicBlock* block : cfg.getBlocks()) {
-        if (loop.blocks.count(block) != 0) {
-            context.blocks.push_back(block);
-        }
-    }
+    // BlockSet is ordered by block id; copy it so the later passes can still use a vector.
+    context.blocks.assign(loop.blocks.begin(), loop.blocks.end());
 
-    for (BasicBlock* block : context.blocks) {
+    for (BasicBlock* block : loop.blocks) {
         for (Instruction* instruction : block->getInstructions()) {
 
-            // A call drags the callee's blocks into the loop (the CFG links call and
-            // return edges), and hoisting out of a callee would change every other caller.
+            // A call drags the callee's blocks into the loop (the CFG links call and return edges), and hoisting out of a callee would change every other caller.
             if (isCallLike(instruction)) {
                 return false;
             }
 
             // Indirect jump whose targets are unknown.
-            if (instruction->getIsJump() &&
-                !instruction->getIsReturn() &&
-                instruction->getJumpTarget().empty() &&
-                instruction->getMnemonic() != "ecall") {
+            if (instruction->getIsJump() && !instruction->getIsReturn() && instruction->getJumpTarget().empty() && instruction->getMnemonic() != "ecall") {
                 return false;
             }
 
@@ -274,19 +257,16 @@ bool Loop_Invariant_Motion::buildContext(
                 continue;
             }
 
-            const std::string destination =
-                instruction->getNormalizedDestination();
+            const std::string destination = instruction->getNormalizedDestination();
 
             if (!destination.empty() && destination != "zero") {
                 context.defCount[destination] += 1;
                 context.defInstruction[destination] = instruction;
             }
         }
-    }
 
-    for (BasicBlock* block : context.blocks) {
-        const std::vector<BasicBlock*>& successors =
-            block->getSuccessors();
+        // ---- exits: successors outside the loop, or no successor at all ----
+        const std::vector<BasicBlock*>& successors = block->getSuccessors();
 
         bool exits = successors.empty();
 
@@ -306,10 +286,7 @@ bool Loop_Invariant_Motion::buildContext(
 }
 
 
-bool Loop_Invariant_Motion::dominatesAllExits(
-    BasicBlock* block,
-    const LoopContext& context,
-    const std::vector<Dominance*>& dominances) const {
+bool Loop_Invariant_Motion::dominatesAllExits(BasicBlock* block,const LoopContext& context,const std::vector<Dominance*>& dominances) const {
 
     for (BasicBlock* exitBlock : context.exitBlocks) {
         Dominance* d = findDominance(dominances, exitBlock);
@@ -324,10 +301,7 @@ bool Loop_Invariant_Motion::dominatesAllExits(
 
 
 // The register must not be needed after leaving the loop, on any exit.
-bool Loop_Invariant_Motion::deadOnAllExits(
-    const std::string& reg,
-    const LoopContext& context,
-    const LivenessAnalysis& liveness) const {
+bool Loop_Invariant_Motion::deadOnAllExits(const std::string& reg,const LoopContext& context,const LivenessAnalysis& liveness) const {
 
     for (const auto& edge : context.exitEdges) {
         if (liveness.getIN(edge.second).count(reg) != 0) {
@@ -337,8 +311,7 @@ bool Loop_Invariant_Motion::deadOnAllExits(
 
     // Blocks that leave the function without any successor (exit ecall, ...).
     for (BasicBlock* exitBlock : context.exitBlocks) {
-        if (exitBlock->getSuccessors().empty() &&
-            liveness.getOUT(exitBlock).count(reg) != 0) {
+        if (exitBlock->getSuccessors().empty() && liveness.getOUT(exitBlock).count(reg) != 0) {
             return false;
         }
     }
@@ -347,13 +320,7 @@ bool Loop_Invariant_Motion::deadOnAllExits(
 }
 
 
-bool Loop_Invariant_Motion::isHoistable(
-    Instruction* instruction,
-    BasicBlock* block,
-    const LoopContext& context,
-    const std::unordered_set<Instruction*>& hoistSet,
-    const std::vector<Dominance*>& dominances,
-    const LivenessAnalysis& liveness) const {
+bool Loop_Invariant_Motion::isHoistable(Instruction* instruction,BasicBlock* block,const LoopContext& context,const std::unordered_set<Instruction*>& hoistSet,const std::vector<Dominance*>& dominances,const LivenessAnalysis& liveness) const {
 
     const std::string& op = instruction->getMnemonic();
     const bool isLoad = options.hoistLoads && isLoadOp(op);
@@ -362,24 +329,16 @@ bool Loop_Invariant_Motion::isHoistable(
         return false;
     }
 
-    const std::string destination =
-        instruction->getNormalizedDestination();
+    const std::string destination = instruction->getNormalizedDestination();
 
-    if (destination.empty() ||
-        destination == "zero" ||
-        destination == "sp" ||
-        destination == "ra" ||
-        destination == "gp" ||
-        destination == "tp") {
+    if (destination.empty() || destination == "zero" || destination == "sp" || destination == "ra" || destination == "gp" || destination == "tp") {
         return false;
     }
 
     // (3) the only definition of the destination inside the loop
     const auto definitions = context.defCount.find(destination);
 
-    if (definitions == context.defCount.end() ||
-        definitions->second != 1 ||
-        context.defInstruction.at(destination) != instruction) {
+    if (definitions == context.defCount.end() || definitions->second != 1 || context.defInstruction.at(destination) != instruction) {
         return false;
     }
 
@@ -389,8 +348,7 @@ bool Loop_Invariant_Motion::isHoistable(
 
     // (2) every source is defined outside the loop, or by an already hoisted instruction
     for (const std::string& source : instruction->getSources()) {
-        const std::string reg =
-            Instruction::normalizeRegister(source);
+        const std::string reg = Instruction::normalizeRegister(source);
 
         if (reg.empty() || reg == "zero") {
             continue;
@@ -402,8 +360,7 @@ bool Loop_Invariant_Motion::isHoistable(
             continue;
         }
 
-        if (def->second == 1 &&
-            hoistSet.count(context.defInstruction.at(reg)) != 0) {
+        if (def->second == 1 && hoistSet.count(context.defInstruction.at(reg)) != 0) {
             continue;
         }
 
@@ -428,10 +385,7 @@ bool Loop_Invariant_Motion::isHoistable(
 }
 
 
-bool Loop_Invariant_Motion::processLoop(
-    const NaturalLoop& loop,
-    const std::vector<Dominance*>& dominances,
-    const LivenessAnalysis& liveness) {
+bool Loop_Invariant_Motion::processLoop(const NaturalLoop& loop,const std::vector<Dominance*>& dominances,const LivenessAnalysis& liveness) {
 
     LoopContext context;
 
@@ -439,7 +393,7 @@ bool Loop_Invariant_Motion::processLoop(
         return false;
     }
 
-    // ---- 1. find the invariant instructions (in dependency order) ----
+    // 1. find the invariant instructions (in dependency order) 
     std::vector<Instruction*> hoist;
     std::unordered_set<Instruction*> hoistSet;
     std::unordered_map<Instruction*, BasicBlock*> owner;
@@ -456,14 +410,7 @@ bool Loop_Invariant_Motion::processLoop(
                     continue;
                 }
 
-                if (isHoistable(
-                        instruction,
-                        block,
-                        context,
-                        hoistSet,
-                        dominances,
-                        liveness)) {
-
+                if (isHoistable(instruction,block,context,hoistSet,dominances,liveness)) {
                     hoist.push_back(instruction);
                     hoistSet.insert(instruction);
                     owner[instruction] = block;
@@ -504,9 +451,7 @@ bool Loop_Invariant_Motion::processLoop(
 
             const std::string& op = instruction->getMnemonic();
 
-            if ((op == "la" || op == "lla") &&
-                instruction->getOperands().size() >= 2 &&
-                headerLabels.count(instruction->getOperands()[1]) != 0) {
+            if ((op == "la" || op == "lla") && instruction->getOperands().size() >= 2 && headerLabels.count(instruction->getOperands()[1]) != 0) {
                 return false;
             }
         }
@@ -524,33 +469,19 @@ bool Loop_Invariant_Motion::processLoop(
         return false;    // the loop starts the program: nowhere to put a preheader
     }
 
-    const auto headerPosition =
-        std::find(allBlocks.begin(), allBlocks.end(), header);
+    const auto headerPosition = std::find(allBlocks.begin(), allBlocks.end(), header);
 
-    BasicBlock* previous =
-        (headerPosition != allBlocks.begin())
-        ? *(headerPosition - 1)
-        : nullptr;
+    BasicBlock* previous = (headerPosition != allBlocks.begin()) ? *(headerPosition - 1) : nullptr;
 
-    const bool previousFallsIntoHeader =
-        previous != nullptr &&
-        !previous->getInstructions().empty() &&
-        (fallsThrough(previous->getInstructions().back()) ||
-         previous->getInstructions().back()->getIsCall());
+    const bool previousFallsIntoHeader = previous != nullptr && !previous->getInstructions().empty() && (fallsThrough(previous->getInstructions().back()) || previous->getInstructions().back()->getIsCall());
 
-    const bool previousEndsWithCall =
-        previous != nullptr &&
-        !previous->getInstructions().empty() &&
-        previous->getInstructions().back()->getIsCall();
+    const bool previousEndsWithCall = previous != nullptr && !previous->getInstructions().empty() && previous->getInstructions().back()->getIsCall();
 
-    // Every outside predecessor must be either an explicit jump to the header (we can
-    // redirect it) or reach the header by adjacency (the preheader is placed in between).
+    // Every outside predecessor must be either an explicit jump to the header (we can redirect it) or reach the header by adjacency (the preheader is placed in between).
     std::vector<BasicBlock*> jumpPreds;
 
     for (BasicBlock* predecessor : outsidePreds) {
-
-        const std::vector<Instruction*>& instructions =
-            predecessor->getInstructions();
+        const std::vector<Instruction*>& instructions = predecessor->getInstructions();
 
         if (instructions.empty()) {
             return false;
@@ -558,20 +489,13 @@ bool Loop_Invariant_Motion::processLoop(
 
         Instruction* last = instructions.back();
 
-        if (last->getIsJump() &&
-            !last->getIsCall() &&
-            !last->getJumpTarget().empty() &&
-            headerLabels.count(last->getJumpTarget()) != 0) {
-
+        if (last->getIsJump() && !last->getIsCall() && !last->getJumpTarget().empty() && headerLabels.count(last->getJumpTarget()) != 0) {
             jumpPreds.push_back(predecessor);
             continue;
         }
 
-        const bool adjacent =
-            (predecessor == previous && previousFallsIntoHeader);
-
-        const bool returnIntoHeader =
-            previousEndsWithCall && last->getIsReturn();
+        const bool adjacent = (predecessor == previous && previousFallsIntoHeader);
+        const bool returnIntoHeader = previousEndsWithCall && last->getIsReturn();
 
         if (!adjacent && !returnIntoHeader) {
             return false;   // reached through a call edge or an indirect jump
@@ -582,32 +506,25 @@ bool Loop_Invariant_Motion::processLoop(
     bool needsAdjacency = false;
 
     for (BasicBlock* predecessor : outsidePreds) {
-        if (std::find(
-                jumpPreds.begin(),
-                jumpPreds.end(),
-                predecessor) == jumpPreds.end() ||
-            predecessor == previous) {
-
+        if (std::find(jumpPreds.begin(),jumpPreds.end(),predecessor) == jumpPreds.end() ||predecessor == previous) {
             needsAdjacency = true;
         }
     }
 
-    // ---- 3a. reuse an existing preheader ----
-    if (outsidePreds.size() == 1 &&
-        outsidePreds[0]->getSuccessors().size() == 1 &&
-        outsidePreds[0]->getSuccessors()[0] == header) {
+    // 3a. reuse an existing preheader 
+    if (outsidePreds.size() == 1 && outsidePreds[0]->getSuccessors().size() == 1 && outsidePreds[0]->getSuccessors()[0] == header) {
 
         BasicBlock* existing = outsidePreds[0];
         Instruction* last = existing->getInstructions().back();
 
-        const bool endsInJump =
-            isUnconditionalJump(last) &&
-            headerLabels.count(last->getJumpTarget()) != 0;
+        const bool endsInJump = isUnconditionalJump(last) && headerLabels.count(last->getJumpTarget()) != 0;
 
-        const bool fallsIn =
-            (existing == previous) && !last->getIsJump();
+        const bool fallsIn = (existing == previous) && !last->getIsJump();
 
         if (endsInJump || fallsIn) {
+
+            // Snapshot the preheader BEFORE anything is added to it (for printing).
+            const std::vector<Instruction*> existingBefore = existing->getInstructions();
 
             for (Instruction* instruction : hoist) {
                 owner[instruction]->removeInstruction(instruction);
@@ -624,12 +541,7 @@ bool Loop_Invariant_Motion::processLoop(
             }
 
             for (Instruction* instruction : hoist) {
-                printHoist(
-                    instruction,
-                    owner[instruction],
-                    existing,
-                    header);
-
+                printHoist(instruction,owner[instruction],existing,header);
                 existing->addInstruction(instruction);
             }
 
@@ -641,38 +553,32 @@ bool Loop_Invariant_Motion::processLoop(
                 fixBlockAfterRemoval(block);
             }
 
-            // Print the changed loop block.
+            // Print only the blocks that actually changed, then the receiving preheader.
             for (BasicBlock* block : context.blocks) {
-                printInfo(
-                    block,
-                    beforeBlocks[block],
-                    "Hoisted invariant code to preheader B" +
-                    std::to_string(existing->getId()));
+                if (block->getInstructions() != beforeBlocks[block]) {
+                    printInfo(block,beforeBlocks[block],"Instructions hoisted out of this block");
+                }
             }
+
+            printInfo(existing,existingBefore,"Preheader B" + std::to_string(existing->getId()) + " received hoisted code");
 
             hoistedCount += static_cast<int>(hoist.size());
             return true;
         }
     }
 
-    // ---- 3b. create a new preheader ----
-    const bool append =
-        previousFallsIntoHeader &&
-        previous != nullptr &&
-        loop.blocks.count(previous) != 0;
+    //3b. create a new preheader
+    const bool append = previousFallsIntoHeader && previous != nullptr && loop.blocks.count(previous) != 0;
 
     if (append) {
-        // The block before the header belongs to the loop and falls into it: the
-        // preheader cannot sit in between, so it goes at the end and jumps to the header.
+        // The block before the header belongs to the loop and falls into it: the preheader cannot sit in between, so it goes at the end and jumps to the header.
         if (needsAdjacency) {
             return false;
         }
 
         BasicBlock* lastBlock = allBlocks.back();
 
-        if (lastBlock->getInstructions().empty() ||
-            !endsFlow(lastBlock->getInstructions().back())) {
-
+        if (lastBlock->getInstructions().empty() || !endsFlow(lastBlock->getInstructions().back())) {
             return false;   // the end of the program could fall into the new block
         }
     }
@@ -683,25 +589,17 @@ bool Loop_Invariant_Motion::processLoop(
         newId = std::max(newId, block->getId() + 1);
     }
 
-    const int line =
-        header->getLabels().front()->getLineNumber();
+    const int line = header->getLabels().front()->getLineNumber();
+    const std::string labelName = makeUniqueLabelName(".L_preheader_" +std::to_string(header->getId()));
 
-    const std::string labelName =
-        makeUniqueLabelName(".L_preheader_" +
-                            std::to_string(header->getId()));
-
-    ownedLabels.emplace_back(
-        new Label(labelName + ":", line));
+    ownedLabels.emplace_back(new Label(labelName + ":", line));
 
     Label* label = ownedLabels.back().get();
 
     for (BasicBlock* predecessor : jumpPreds) {
 
-        Instruction* last =
-            predecessor->getInstructions().back();
-
-        std::vector<std::string> operands =
-            last->getOperands();
+        Instruction* last = predecessor->getInstructions().back();
+        std::vector<std::string> operands = last->getOperands();
 
         for (std::size_t i = operands.size(); i-- > 0;) {
 
@@ -711,79 +609,50 @@ bool Loop_Invariant_Motion::processLoop(
             }
         }
 
-        Instruction* redirected =
-            makeOwnedInstruction(
-                last->getMnemonic() + " " +
-                joinOperands(operands),
-                last->getLineNumber());
-
-        replaceInstruction(
-            predecessor,
-            last,
-            redirected);
+        Instruction* redirected = makeOwnedInstruction(last->getMnemonic() + " " +joinOperands(operands),last->getLineNumber());
+        replaceInstruction(predecessor,last,redirected);
     }
 
-    ownedBlocks.emplace_back(
-        new BasicBlock(newId, hoist.front()));
+    ownedBlocks.emplace_back(new BasicBlock(newId, hoist.front()));
 
-    BasicBlock* preheader =
-        ownedBlocks.back().get();
+    BasicBlock* preheader = ownedBlocks.back().get();
 
     preheader->addLabel(label);
 
-    label->setNextInstruction(
-        hoist.front());
+    label->setNextInstruction(hoist.front());
 
     std::set<BasicBlock*> touched;
 
     for (Instruction* instruction : hoist) {
-
         owner[instruction]->removeInstruction(instruction);
-
         touched.insert(owner[instruction]);
     }
 
     for (Instruction* instruction : hoist) {
-
-        printHoist(
-            instruction,
-            owner[instruction],
-            preheader,
-            header);
-
+        printHoist(instruction,owner[instruction],preheader,header);
         preheader->addInstruction(instruction);
     }
 
     if (append) {
-
-        preheader->addInstruction(
-            makeOwnedInstruction(
-                "j " + *headerLabels.begin(),
-                line));
-
-        cfg.insertBlock(
-            preheader,
-            nullptr);
+        preheader->addInstruction(makeOwnedInstruction("j " + *headerLabels.begin(),line));
+        cfg.insertBlock(preheader,nullptr);
     }
     else {
-
-        cfg.insertBlock(
-            preheader,
-            header);
+        cfg.insertBlock(preheader,header);
     }
 
     for (BasicBlock* block : touched) {
         fixBlockAfterRemoval(block);
     }
 
-    // Print the original loop blocks after transformation.
+    // Print only the loop blocks that changed, then the newly created preheader.
     for (BasicBlock* block : context.blocks) {
-        printInfo(
-            block,
-            beforeBlocks[block],
-            "Hoisted invariant code to new preheader B" +
-            std::to_string(preheader->getId()));
+        if (block->getInstructions() != beforeBlocks[block]) {
+            printInfo(block,beforeBlocks[block],"Instructions hoisted out of this block");
+        }
     }
+
+    printInfo(preheader,{},"New preheader B" + std::to_string(preheader->getId()) + " created");
 
     hoistedCount += static_cast<int>(hoist.size());
 
@@ -805,9 +674,7 @@ int Loop_Invariant_Motion::run() {
         DominanceBuilder dominanceBuilder(cfg);
         dominanceBuilder.build();
 
-        Natural_Loopdetection detector(
-            cfg,
-            dominanceBuilder.getDominances());
+        Natural_Loopdetection detector(cfg,dominanceBuilder.getDominances());
 
         detector.detect();
 
@@ -821,12 +688,7 @@ int Loop_Invariant_Motion::run() {
             loops.push_back(&loop);
         }
 
-        std::stable_sort(
-            loops.begin(),
-            loops.end(),
-            [](const NaturalLoop* a, const NaturalLoop* b) {
-                return a->blocks.size() < b->blocks.size();
-            });
+        std::stable_sort(loops.begin(),loops.end(),[](const NaturalLoop* a, const NaturalLoop* b) {return a->blocks.size() < b->blocks.size();});
 
         const NaturalLoop* next = nullptr;
 
@@ -844,10 +706,7 @@ int Loop_Invariant_Motion::run() {
 
         done.insert(next->header);
 
-        processLoop(
-            *next,
-            dominanceBuilder.getDominances(),
-            liveness);
+        processLoop(*next,dominanceBuilder.getDominances(),liveness);
     }
 
     cfg.rebuild();

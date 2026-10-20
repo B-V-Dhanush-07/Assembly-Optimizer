@@ -16,8 +16,7 @@
 #include <unordered_set>
 #include <vector>
 
-/*Step 16: Loop-Invariant Code Motion.
-
+/*
 For every natural loop (innermost first) an instruction is moved to a preheader when
   1. it is a side-effect free operation (ALU / li / mv / la, ...),
   2. every register it reads is either not written in the loop, or is written
@@ -40,8 +39,7 @@ outlive every use of the CFG after run().*/
 class Loop_Invariant_Motion {
 public:
     struct Options {
-        // Loads can fault and may read memory that changes behind the program
-        // (polling loops), so they are NOT hoisted unless this is set.
+        // Loads can fault and may read memory that changes behind the program (polling loops), so they are NOT hoisted unless this is set.
         bool hoistLoads = false;
         bool verbose = true;
     };
@@ -96,8 +94,6 @@ public:
 
     // Prints the block before and after loop-invariant code motion.
     void printInfo(BasicBlock* block,const std::vector<Instruction*>& before,const std::string& transformation) const;
-
-    // Returns how many instructions were moved out of loops.
     int run();
 };
 
