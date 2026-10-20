@@ -2,11 +2,11 @@
 #include <cassert>
 #include <vector>
 
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/ControlFlowGraph.h"
-#include "../src/DominanceBuilder.h"
-#include "../src/Natural_Loopdetection.h"
+#include "../../src/Parser.h"
+#include "../../src/BasicBlockBuilder.h"
+#include "../../src/ControlFlowGraph.h"
+#include "../../src/DominanceBuilder.h"
+#include "../../src/Natural_Loopdetection.h"
 
 using namespace std;
 

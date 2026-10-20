@@ -1,8 +1,8 @@
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/ControlFlowGraph.h"
-#include "../src/LivenessAnalysis.h"
-#include "../src/DepthFirstSearch.h"
+#include "../../src/Parser.h"
+#include "../../src/BasicBlockBuilder.h"
+#include "../../src/ControlFlowGraph.h"
+#include "../../src/LivenessAnalysis.h"
+#include "../../src/DepthFirstSearch.h"
 
 #include <iostream>
 #include <string>

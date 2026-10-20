@@ -2,11 +2,10 @@
 #include <cassert>
 #include <vector>
 
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/ControlFlowGraph.h"
-#include "../src/Natural_Loopdetection.h"
-#include "../src/Loop_Unrolling.h"
+#include "../../src/Parser.h"
+#include "../../src/BasicBlockBuilder.h"
+#include "../../src/ControlFlowGraph.h"
+#include "../../src/Loop_Invariant_Motion.h"
 
 using namespace std;
 
@@ -37,12 +36,16 @@ int main(int argc, char* argv[]) {
     ControlFlowGraph cfg(blocks);
     cfg.build();
 
-    // 4. Loop unrolling.
-    Loop_Unrolling lu(cfg);
+    // 4. Loop-Invariant Code Motion.
+    Loop_Invariant_Motion::Options options;
+    options.hoistLoads = true;      // allow invariant loads (e.g. lw t5, 0(t4)) to be hoisted
+    options.verbose = true;
 
-    int unrolled = lu.run();
+    Loop_Invariant_Motion licm(cfg, options);
 
-    cout << "Loops unrolled: " << unrolled << "\n";
+    int hoisted = licm.run();
+
+    cout << "Instructions hoisted: " << hoisted << "\n";
 
     return 0;
 }

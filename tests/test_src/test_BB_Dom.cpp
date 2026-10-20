@@ -3,17 +3,18 @@
 #include <set>
 #include <string>
 
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/ControlFlowGraph.h"
-#include "../src/ExtendedBasicBlock.h"
-#include "../src/ExtendedBasicBlockBuilder.h"
-#include "../src/DepthFirstSearch.h"
-#include "../src/DominanceBuilder.h"
-#include "../src/Elim_Unreach_Code.h"
+#include "../../src/Parser.h"
+#include "../../src/BasicBlockBuilder.h"
+#include "../../src/ControlFlowGraph.h"
+#include "../../src/ExtendedBasicBlock.h"
+#include "../../src/ExtendedBasicBlockBuilder.h"
+#include "../../src/DepthFirstSearch.h"
+#include "../../src/DominanceBuilder.h"
+#include "../../src/Elim_Unreach_Code.h"
+#include "../../src/BasicBlock.h"
 
-#include "../src/AssemblyLines/Instruction.h"
-#include "../src/AssemblyLines/Label.h"
+#include "../../src/AssemblyLines/Instruction.h"
+#include "../../src/AssemblyLines/Label.h"
 
 using namespace std;
 
@@ -22,9 +23,7 @@ using namespace std;
 // Helper function to print traversal order
 // ============================================================
 
-void printOrder(
-    const string& name,
-    const vector<BasicBlock*>& order){
+void printOrder(const string& name,const vector<BasicBlock*>& order){
     cout << name << ": ";
 
     for (BasicBlock* block : order){
@@ -42,7 +41,7 @@ void printOrder(
 // ============================================================
 
 int main() {
-    string filePath = "tests/Assembly2.s";
+    string filePath = "tests/test_asm/Assembly2.s";
 
 
     // ============================================================

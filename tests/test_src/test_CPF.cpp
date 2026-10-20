@@ -2,11 +2,11 @@
 #include <iostream>
 #include <vector>
 
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/ControlFlowGraph.h"
-#include "../src/ExtendedBasicBlockBuilder.h"
-#include "../src/Constant_Prop_Flod.h"
+#include "../../src/Parser.h"
+#include "../../src/BasicBlockBuilder.h"
+#include "../../src/ControlFlowGraph.h"
+#include "../../src/ExtendedBasicBlockBuilder.h"
+#include "../../src/Constant_Prop_Flod.h"
 
 int main(int argc, char* argv[]) {
     try {

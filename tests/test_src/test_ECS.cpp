@@ -1,13 +1,15 @@
-
 #include <iostream>
 #include <string>
 #include <vector>
-#include <exception>
 
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/BasicBlock.h"
-#include "../src/Peephole_Optimization.h"
+#include "../../src/Elim_Common_SubExp.h"
+#include "../../src/Parser.h"
+#include "../../src/BasicBlockBuilder.h"
+#include "../../src/ControlFlowGraph.h"
+#include "../../src/ExtendedBasicBlock.h"
+#include "../../src/ExtendedBasicBlockBuilder.h"
+
+// Include your EBB builder header as well, if your project has one.
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
@@ -30,14 +32,18 @@ int main(int argc, char* argv[]) {
         std::vector<BasicBlock*> blocks = blockBuilder.getBlocks();
 
         std::cout << "Input file: " << inputFile << '\n';
-        std::cout << "Basic blocks created: "
-                  << blocks.size() << '\n';
+        std::cout << "Basic blocks created: "<< blocks.size() << '\n';
 
-        // 3. Run peephole optimization with window size 5.
-        Peephole_Optimization peephole;
-        peephole.run(blocks, 5);
+        ControlFlowGraph cfg(blocks);
+        cfg.build();
 
-        std::cout << "Peephole optimization test completed.\n";
+        ExtendedBasicBlockBuilder ebbb;
+        ebbb.build(cfg);
+
+        Elim_Commom_SubExp ECSe;
+        ECSe.run(ebbb.getEBBs());
+
+        std::cout << "Common subexpression elimination test completed.\n";
     }
     catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << '\n';

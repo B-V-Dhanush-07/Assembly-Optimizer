@@ -2,12 +2,12 @@
 #include <string>
 #include <vector>
 
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/BasicBlock.h"
-#include "../src/ControlFlowGraph.h"
-#include "../src/LivenessAnalysis.h"
-#include "../src/Elim_Dead_Code.h"
+#include "../../src/Parser.h"
+#include "../../src/BasicBlockBuilder.h"
+#include "../../src/BasicBlock.h"
+#include "../../src/ControlFlowGraph.h"
+#include "../../src/LivenessAnalysis.h"
+#include "../../src/Elim_Dead_Code.h"
 
 using namespace std;
 
