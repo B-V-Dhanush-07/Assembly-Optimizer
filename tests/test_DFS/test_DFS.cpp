@@ -139,8 +139,8 @@ int main(int argc, char* argv[]) {
                 const int preTo = dfs.getPre(to), postTo = dfs.getPost(to);
 
                 std::string kind;
-                if (preTo <= preFrom && postTo > postFrom) {
-                    kind = "back";                       // target is an ancestor (or self-loop)
+                if (from == to || (preTo <= preFrom && postTo > postFrom)) {
+                    kind = "back";                       // self-loop, or target is an ancestor
                 } else if (preTo > preFrom && postTo < postFrom) {
                     kind = "tree/forward";               // target is a descendant
                 } else if (preTo < preFrom && postTo < postFrom) {
@@ -186,7 +186,8 @@ int main(int argc, char* argv[]) {
             }
 
             for (BasicBlock* to : from->getSuccessors()) {
-                const bool back = dfs.getPre(to) <= dfs.getPre(from) && dfs.getPost(to) > dfs.getPost(from);
+                const bool back = (from == to) ||
+                                  (dfs.getPre(to) <= dfs.getPre(from) && dfs.getPost(to) > dfs.getPost(from));
 
                 if (!back) {
                     check(rpoIndex[from] < rpoIndex[to],
