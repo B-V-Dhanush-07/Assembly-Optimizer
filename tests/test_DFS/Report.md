@@ -101,7 +101,7 @@ Each block gets two numbers from two separate counters, both starting at 0: **pr
 | For an edge A → B | Reading the numbers | Kind |
 | :--- | :--- | :--- |
 | B was discovered from A (or later, below A) | pre(B) > pre(A) and post(B) < post(A) | **tree** (or **forward**) |
-| B is an ancestor of A, still on the stack | pre(B) ≤ pre(A) and post(B) > post(A) | **back** (a loop) |
+| B is A itself (a block that jumps to itself) or an ancestor of A that is still on the stack | B = A, or pre(B) < pre(A) and post(B) > post(A) | **back** (a loop) |
 | B was finished before A started | pre(B) < pre(A) and post(B) < post(A) | **cross** |
 
 The remaining combination (B starts after A and finishes after A) cannot happen in a depth-first search; the test reports it as `IMPOSSIBLE`.
@@ -287,12 +287,14 @@ One case deserves a note. B14 and B15 each have exactly one predecessor (each ot
 
 **What it proves:** for a program with a diamond, nested loops, a call, an exit and dead code, `DepthFirstSearch` numbers every block consistently, finds all loop-closing edges, produces a correct reverse postorder, keeps unreachable code last (or unvisited), and restricts the EBB search to one EBB.
 
+After the self-loop fix described in item 4, the test passes on all 17 assembly files in the project's tests folder, not only on `Assembly_DFS.s`.
+
 **What the test does not check:**
 
 1. **The order of exploration.** Every check is a *property* of a valid DFS (numbering matches the lists, intervals nest, reverse postorder respects edges). A search that tried successors in the opposite order would also satisfy all of them and the test would still print "All DFS checks passed". The exact orders appear only in the `.s` comment and in this report; nothing compares them automatically.
 2. **Forward edges.** The input has none, so the case "B already finished and is a descendant of A" never occurs. The test also prints one label, `tree/forward`, for both kinds, so it could not tell them apart.
 3. **Deep recursion.** `dfs` calls itself once per level. The deepest point here is 7. A long straight-line chain of thousands of blocks has not been tried, and could in principle exhaust the call stack.
-4. **A block that jumps to itself.** The back-edge test uses "pre(B) ≤ pre(A)" so that a self-loop counts as a back edge, but no block in the input loops on itself.
+4. **A block that jumps to itself.** The default input has none, so the self-loop case is not part of this report's results. (Running the test on `Assembly_LU.s`, which has such blocks, showed that the first version of the driver labelled a self-loop `IMPOSSIBLE` and failed its reverse-postorder check. That was a defect in the driver, not in `DepthFirstSearch`, which numbered those blocks correctly. The driver now treats a block that jumps to itself as a back edge.)
 5. **Entry cases.** The entry is always `main` and always the first block. Programs that start with `_start`, put functions before `main`, or have an empty CFG are not covered.
 6. **Reachability lives in the test.** The test computes reachability itself (a good independent check), but the `DepthFirstSearch` class does not offer it as a function other passes could call.
 
@@ -304,7 +306,7 @@ All of these are plain-English suggestions; no code is proposed.
 
 1. **Compare against stored expected orders.** Keep the preorder, postorder and reverse postorder from this report in a file and make the test fail when they differ. This catches changes in successor order, which the present checks cannot.
 2. **Add a forward edge.** A block whose first successor leads to its second successor, for example a branch whose taken path runs through the fall-through block, creates an edge to an already-finished descendant. Let the test print `forward` separately from `tree`.
-3. **Add a single-block loop.** One block ending in a jump to its own label covers the self-loop case in the back-edge rule.
+3. **Add a single-block loop to the default input.** One block ending in a jump to its own label would keep the self-loop case covered by this test; today it is covered only when the test is run on other files.
 4. **Add a stress input.** A generated file with a few thousand chained blocks would show whether the recursive search is safe; if it is not, an explicit stack avoids the limit.
 5. **Add entry-selection inputs.** Include a file with `_start`, a file with functions before `main`, and an empty file.
 6. **Let the class report reachability.** The set of blocks found by the first search from the entry is already computed inside `runOverCFG`; exposing it would remove the duplicate search in the test and in later passes.
