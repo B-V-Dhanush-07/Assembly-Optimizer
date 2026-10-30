@@ -1,0 +1,225 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lastpage}
+\usepackage{float}
+\usepackage{amsmath,booktabs,array,longtable,enumitem,hyperref,xcolor,titlesec,fancyhdr,tabularx}
+\usepackage[T1]{fontenc}
+\usepackage{tikz,multicol,graphicx}
+\usetikzlibrary{arrows.meta,calc}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\usepackage[all]{hypcap}
+\setlist{itemsep=2pt,topsep=3pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\lhead{RISC-V Assembly Optimiser}
+\rhead{Scope Document}
+\cfoot{}
+\rfoot{Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\footrulewidth}{0.4pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries RISC-V Assembly Optimiser}\\[6pt]
+{\large \textbf{Project Stage-1: Scope Document}}\\[10pt]
+October 2026\\[6pt]
+\textbf{Course:} CS2323 -- Computer Architecture \\ [8pt]
+\begin{tabular}{ll}
+\toprule
+\textbf{Team member} & \textbf{Roll No.}\\
+\midrule
+B V Dhanush & CS25BTECH11008\\
+Madhu Srujan Sarvajith V & CS25BTECH11064\\
+
+\bottomrule
+\end{tabular}\\[6pt]
+
+\end{center}
+
+\section{Project Overview}
+The time a program takes to run is given by the CPU performance equation
+\[
+\text{CPU time} \;=\; \text{Instruction Count} \times \text{CPI} \times \text{Clock Period}.
+\]
+A tool that works on assembly code can reduce the first two terms: it can cut down the number of instructions and it can reduce the cycles lost to pipeline stalls. In this project we \emph{plan} to build such a tool, an \emph{assembly optimiser}. It will take a RISC-V \texttt{.s} file and produce a new \texttt{.s} file that does the same work but runs fewer instructions and wastes fewer cycles.
+
+
+\section{Objectives and Motivation}
+\begin{itemize}
+\item Reduce the \textbf{instruction count (IC)} by removing dead, repeated and compile-time-computable instructions.
+\item Reduce the \textbf{CPI} by reordering independent instructions to fill stall cycles, and by reducing branch overhead inside loops.
+\item Reduce \textbf{memory accesses} by removing repeated loads and store-then-reload pairs, since memory access is one of the slowest steps in the pipeline.
+\item Measure the improvement using a cycle counter, and check that the program behaves exactly the same before and after optimisation.
+\end{itemize}
+
+\section{Scope of Work}
+\begin{itemize}
+\item \textbf{Input and output:} the tool will read one RISC-V assembly file (\texttt{.s}) and write one optimised \texttt{.s} file. We plan to support the base integer instructions, the M, A, F and C extensions, and the common pseudo-instructions from the RISC-V reference card.
+\item \textbf{Level of optimisation:} each function will be optimised on its own. For this we will divide the code into basic blocks, join them into a control-flow graph (CFG) and group them into extended basic blocks (EBBs).
+\item \textbf{Optimisations:} the block-level, EBB-level and loop-level optimisations shown in \autoref{fig:flow}.
+\item \textbf{Measurement:} a cycle and time estimator for a five-stage pipeline without forwarding, used to compare the original and the optimised program.
+\item \textbf{Checking:} an equivalence-checking script that runs both programs on third-party simulators and compares the results.
+\item \textbf{Supporting work:} a command-line driver, a Makefile, a test suite for each module, and a simple GUI as far as time allows.
+\end{itemize}
+
+\section{End Deliverables}
+\begin{enumerate}
+\item \textbf{Assembly front end:} a parser that sorts each line into label, instruction, directive or comment, with a class for each instruction type (R, I, S, B, U, J, multiply, atomic, floating-point, compressed and pseudo-instructions).
+\item \textbf{Program structure:} basic blocks, CFG, EBB construction, DFS/reverse post-order, dominators and unreachable-code removal.
+\item \textbf{Clean-up optimisations:} liveness analysis, dead-code elimination, EBB constant folding and propagation, EBB copy propagation, repeated until nothing more changes.
+\item \textbf{Assembly writer:} writes valid assembly that can be assembled again.
+\item \textbf{Cycle and time estimator:} two tools that report (i) the estimated number of clock cycles and (ii) the estimated execution time (cycles $\times$ clock period) of a RISC-V program on a five-stage in-order pipeline, to be used on both the original and the optimised code.
+\item \textbf{Equivalence checking:} a script that runs the original and the optimised program on a third-party RISC-V simulator and compares the final registers, memory and output.
+\item \textbf{Build and tests:} a Makefile and a test suite for each module, with hand-written assembly inputs and expected outputs.
+\item \textbf{Final report:} cycle and instruction-count comparison tables, and a discussion of which optimisation helped with which hazard.
+\item \textbf{GUI:} a basic graphical interface where the user can load an assembly file, run the optimiser, and see the original and the optimised code side by side along with the cycle count, stalls and time before and after. We will build this as far as time allows after the main tool works.
+\end{enumerate}
+
+
+\newpage
+\section{Plan and Approach}
+\subsection{Planned Flow of the Tool}
+\autoref{fig:flow} shows the order in which we plan to run the passes on a program.
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners=3pt,minimum width=2.45cm,minimum height=0.9cm,font=\scriptsize,align=center,fill=blue!6},
+  io/.style={box,fill=gray!20},
+  opt/.style={box,fill=green!10},
+  str/.style={box,fill=orange!12,dashed},
+  stagelabel/.style={font=\scriptsize\bfseries,anchor=south west},
+  arr/.style={-{Stealth[length=2mm]},thick}]
+% Row 1
+\node[stagelabel] at (-1.2,-0.45) {1. Front end and control-flow structure};
+\node[io] (a1) at (0,-1.2) {\texttt{input.s}};
+\node[box] (a2) at (3.1,-1.2) {Parser\\(line classification)};
+\node[box] (a3) at (6.2,-1.2) {Basic block builder};
+\node[box] (a4) at (9.3,-1.2) {Control \\ Flow Graph};
+\node[box] (a5) at (12.4,-1.2) {Extended basic\\blocks (EBB)};
+\foreach \x/\y in {a1/a2,a2/a3,a3/a4,a4/a5} \draw[arr] (\x) -- (\y);
+% Row 2
+\node[stagelabel] at (0.5,-2.65) {2. Analysis and structural clean-up};
+\node[box] (b1) at (0,-3.4) {DFS /\\reverse post-order};
+\node[box] (b2) at (3.1,-3.4) {Dominators};
+\node[box] (b3) at (6.2,-3.4) {Unreachable-code\\removal};
+\node[box] (b4) at (9.3,-3.4) {Liveness\\analysis};
+\foreach \x/\y in {b1/b2,b2/b3,b3/b4} \draw[arr] (\x) -- (\y);
+\draw[arr] (a5.south) -- ++(0,-0.5) -| (b1.north);
+% Row 3
+\node[stagelabel] at (0.5,-4.85) {3. EBB and block-level optimisations (repeated until no change)};
+\node[opt] (c1) at (0,-5.6) {Dead-code\\elimination};
+\node[opt] (c2) at (3.1,-5.6) {Constant folding\\and propagation};
+\node[opt] (c3) at (6.2,-5.6) {Copy\\propagation};
+\node[opt] (c4) at (9.3,-5.6) {Common \\Subexpression \\ Elimination};
+\node[opt] (c5) at (12.4,-5.6) {Peephole\\optimisation};
+\foreach \x/\y in {c1/c2,c2/c3,c3/c4,c4/c5} \draw[arr] (\x) -- (\y);
+\draw[arr] (b4.south) -- ++(0,-0.5) -| (c1.north);
+\draw[arr,dashed] (c5.south) -- ++(0,-0.5) -| (c1.south);
+\node[font=\scriptsize] at (6.2,-6.85) {clean-up: recompute liveness, rerun DCE};
+% Row 4
+\node[font=\scriptsize\bfseries,anchor=south east] at (15.7,-7.7) {4. Loop and pipeline-aware optimisation, output};
+\node[box,minimum width=2.2cm] (d1) at (0,-8.45) {Natural-loop\\detection};
+\node[box,minimum width=2.2cm] (d2) at (2.9,-8.45) {Loop-invariant\\code motion};
+\node[box,minimum width=2.2cm] (d3) at (5.8,-8.45) {Loop unrolling\\(stretch)};
+\node[box,minimum width=2.2cm] (d4) at (8.7,-8.45) {Instruction\\scheduling};
+\node[box,minimum width=2.2cm] (d5) at (11.6,-8.45) {Assembly\\writer};
+\node[io,minimum width=2.2cm] (d6) at (14.5,-8.45) {\texttt{output.s}};
+\foreach \x/\y in {d1/d2,d2/d3,d3/d4,d4/d5,d5/d6} \draw[arr] (\x) -- (\y);
+\draw[arr] (c5.east) -- ++(0.55,0) -- ++(0,-1.65) -| (d1.north);
+\end{tikzpicture}}
+\caption{Planned processing flow of the assembly optimiser. }
+\label{fig:flow}
+\end{figure}
+We chose this order because the earlier passes create work for the later ones. For example, constant folding leaves behind dead instructions and extra \texttt{mov}s, which the clean-up step then removes. The EBB passes will carry information down the EBB tree and throw it away at the start of every new EBB, because a block that can be reached from several places cannot trust what one path knew. Loop headers always start a new EBB, so no loop gets hidden inside an EBB.
+
+\subsection{Safety Rules}
+To make sure the program behaviour does not change, we plan to follow these simple rules: a function call is assumed to change all caller-saved registers; stores and calls make us forget any loaded values; the zero register \texttt{x0} is never changed; and an instruction is moved above a branch only if it cannot cause a fault and its result is not needed on the other path.
+
+\subsection{Validation}\label{sec:validation}
+For this stage, \textbf{we will use third-party tools} to check the equivalence of the input and output codes.
+
+
+\section{Work Partition}
+The work will be divided as described below. This is our plan. While most of the work will be done as shown, both of us will work together whenever any difficulty arises.
+
+\subsection{Madhu: Instruction Handling, Estimator Tools, GUI and Early-Stage Testing}
+\begin{itemize}
+\item Handle different types of RISC-V instruction (R, I, S, B, U, J, multiply, atomic, floating-point, compressed and pseudo-instructions) so that the optimiser knows which registers each one reads and writes and whether it is a branch, a load, a store or a call.
+\item Write the assembly writer, which takes the optimised program and prints it back as a valid \texttt{.s} file that can be assembled again.
+\item Set up the processor details (pipeline stages, load-use delay, branch penalty, multiply latency and clock period) in one place, so the estimators and the later passes can all use the same values.
+\item Build the clock-cycle counter, which goes through the executed instructions of a program and reports cycles, CPI and stalls on the five-stage pipeline.
+\item Write the equivalence-checking script, which assembles and runs the original and the optimised program on the third-party simulators and compares their output, exit code, registers and memory.
+\item Prepare the Makefile and the script that turns an assembly file into an executable, so the whole flow can be run with a few commands.
+\item Test the first half of the tool (stages 1 and 2 in \autoref{fig:flow}): the parser, basic blocks, CFG, DFS, dominators, EBBs, unreachable-code removal and liveness analysis. Each test will have a hand-written assembly input and the expected output.
+\item Try to build a simple GUI, as far as time allows, to show the input and optimised assembly side by side along with the cycle comparison.
+\end{itemize}
+
+\subsection{Dhanush: Program Structure, Optimisation Passes and Later-Stage Testing}
+\begin{itemize}
+\item Write the file that reads the assembly file and separates each line into a label, an instruction, a directive or a comment.
+\item Build the program structure: split the code into basic blocks, join them into a control-flow graph, and group them into extended basic blocks.
+\item Implement the traversal and dominator computation (DFS, reverse post-order and dominators) that the later passes depend on.
+\item Implement the analysis and clean-up passes: unreachable-code removal, liveness analysis and dead-code elimination.
+\item Implement the EBB passes: constant folding and propagation, copy propagation, and value numbering with common-subexpression elimination, followed by the peephole rules and the repeated clean-up round.
+\item Implement the loop passes: find the natural loops, move loop-invariant instructions out of the loop, and (as a stretch goal) unroll loops.
+\item Implement instruction scheduling, which reorders independent instructions inside a basic block to reduce stalls.
+\item Write the main driver of the optimiser, which runs the passes in the planned order and takes the options from the command line.
+\item Test the second half of the tool (stages 3 and 4 in \autoref{fig:flow}): dead-code elimination, constant folding and propagation, copy propagation, value numbering/CSE, peephole optimisation, loop detection, loop-invariant code motion, instruction scheduling, unrolling and the final output. We will include the special EBB cases, such as two branches computing the same expression and a merge point after a branch.
+\end{itemize}
+
+\subsection{Joint work}
+Both of us will review each other's modules, combine everything into the full tool, run the benchmark programs and write the final report.
+
+\section{Future Scope}
+If the main goals are finished on time, or as a continuation after this stage, we would like to extend the project in the following ways.
+\begin{itemize}
+\item \textbf{Better GUI:} extend the simple GUI into a more complete one, for example showing the CFG and EBBs as pictures, highlighting what each pass changed, and showing stall cycles instruction by instruction.
+\item \textbf{Different types of processors:} for this project our cycle model will assume a pipeline \emph{without} forwarding, so every instruction that needs a result from an earlier instruction has to wait until it is written back, and the stalls are easier to see and count. In future we would like to also support a processor \emph{with} forwarding, where fewer stalls happen, and compare how much the optimiser helps in each case. The scheduling pass could then choose its reordering based on the processor selected.
+\item \textbf{Our own validation tools:} at present we depend fully on third-party tools. In future we would like to build the validation ourselves from scratch, i.e.\ our own equivalence checker, so that we do not depend on any outside tool and can also count cycles directly while the program runs.
+\end{itemize}
+
+\section{Anticipated Risks and Mitigation}
+Each risk below is paired with the specific step we will take to reduce it.
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.35}
+\setlength{\tabcolsep}{7pt}
+\begin{longtable}{L{0.7cm} L{5.4cm} L{8.0cm}}
+\toprule
+\textbf{No.} & \textbf{Risk} & \textbf{Plan to handle it}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{No.} & \textbf{Risk} & \textbf{Plan to handle it}\\
+\midrule
+\endhead
+\midrule
+\multicolumn{3}{r}{\emph{continued on next page}}\\
+\endfoot
+\bottomrule
+\endlastfoot
+1 & \textbf{Wrong optimisation.} An optimisation changes the behaviour of a program by mistake (for example, information leaking across an EBB boundary, or wrong handling of calls). & Follow the safety rules, write tests for branches and merge points, and run the equivalence check on every benchmark.\\[4pt]
+2 & \textbf{Missed instructions.} Some RISC-V instructions are missed (pseudo-instructions, compressed and floating-point forms). & Build the classes from the RISC-V reference card. Unknown instructions will be left unchanged and treated as a barrier.\\[4pt]
+3 & \textbf{Inaccurate cycle estimate.} Our cycle estimate may not match real hardware. & State the model clearly, compare only original vs.\ optimised numbers, and keep latencies adjustable.\\[4pt]
+4 & \textbf{Register pressure and code size.} Scheduling and unrolling may use more registers or increase code size. & Keep the unroll factor small, schedule only inside a block at first, and report the change in code size.\\[4pt]
+5 & \textbf{Tool problems.} Problems with third-party tools (assembler options, simulator not available). & Fix tool versions early, put the whole flow in one script, and keep a second simulator as backup.\\[4pt]
+6 & \textbf{Integration.} Trouble combining the two members' modules. & Agree on interfaces early, use a shared Makefile, test each module, and do joint integration runs regularly.\\
+\end{longtable}
+\endgroup
+
+\section{Use of LLM Tools}
+We used LLM tools while preparing this scope document. We used \textbf{ChatGPT} to help plan the project (the list of steps, the passes and their order). We used \textbf{DeepSeek} to refine the wording of this document. The project idea, the choices in the document and the final checking are our own responsibility, and we will go through the plan ourselves before submission.
+
+\section{References}
+\begin{enumerate}[label={[\arabic*]}]
+\item Steven S.\ Muchnick, \emph{Advanced Compiler Design and Implementation}, Morgan Kaufmann. \textit{Used for:} control-flow analysis (basic blocks, EBBs, dominators, loops), dataflow and liveness analysis, and the optimisation passes (constant folding, copy propagation, value numbering/CSE, loop-invariant code motion, dead-code and unreachable-code elimination, peephole rules, instruction scheduling).
+\item John L.\ Hennessy and David A.\ Patterson, \emph{Computer Architecture: A Quantitative Approach}, Sixth Edition, Morgan Kaufmann. \textit{Used for:} the CPU performance equation, pipelining and hazards, instruction-level parallelism and loop unrolling.
+\item Keith D.\ Cooper and Linda Torczon, \emph{Engineering a Compiler}. \textit{Used for:} scalar optimisation, mainly superlocal and regional methods and superlocal value numbering.
+\item \emph{RISC-V Reference Card}, shared by the course instructor. \textit{Used for:} instruction formats, the base ISA and M/A/F/C extensions, pseudo-instructions and register conventions.
+\end{enumerate}
+\end{document}
