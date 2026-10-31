@@ -1,19 +1,37 @@
-# Assembly Optimizer
-`asmopt` reads a RISC-V assembly file, optionally optimizes it, and writes the result to a new `.s` file.
+# RISC-V Assembly Optimizer
+
+`asmopt` reads a RISC-V assembly file, optionally optimizes it, and writes the result to a new `.s` file. It comes in two forms: a command-line tool (`asmopt-cli`) and a Qt desktop GUI (`asmopt-gui`) that lets you pick passes and view the changes side by side.
+
+## Requirements
+
+| For | You need |
+|-----|----------|
+| CLI | `make` and a C++17 compiler (`g++` or `clang++`) |
+| GUI | `cmake` (3.16+) and Qt 5 or Qt 6 (Widgets) |
+| Running the optimized output | A RISC-V toolchain and emulator (see [Assembling and running the output](#assembling-and-running-the-output)) |
+
 ## Build
 
-Run from the project root (the folder that contains `main.cpp`, `Makefile`, `src/` and `tests/`):
+Run from the project root:
 
 ```
-make
+make            # builds the CLI and the GUI
+make cli        # builds only the CLI      -> dist/asmopt-cli
+make gui        # builds only the Qt GUI   -> dist/asmopt-gui
 ```
 
-This produces the executable `./asmopt`. Run `make clean` to remove build output.
+If Qt is not installed, use `make cli`, because plain `make` also builds the GUI.
 
-## Run
+To remove build output:
 
 ```
-./asmopt <input.s> <output.s> [passes]
+make clean
+```
+
+## Run the CLI
+
+```
+./dist/asmopt-cli <input.s> <output.s> [passes]
 ```
 
 | Argument | Meaning |
@@ -45,13 +63,21 @@ Give one pass, or several separated by commas with no spaces. Use `all` to run e
 ## Examples
 
 ```
-./asmopt demo.s out.s                 # copy only
-./asmopt demo.s out.s all             # every pass
-./asmopt demo.s out.s po,dce          # peephole, then dead code
-./asmopt demo.s out.s licm            # one pass
-./asmopt demo.s out.s sched           # reorder instructions to hide load/mul/div latency
-./asmopt demo.s out.s schedx          # also move safe instructions above branches
+./dist/asmopt-cli demo.s out.s                 # copy only
+./dist/asmopt-cli demo.s out.s all             # every pass
+./dist/asmopt-cli demo.s out.s po,dce          # peephole, then dead code
+./dist/asmopt-cli demo.s out.s licm            # one pass
+./dist/asmopt-cli demo.s out.s sched           # reorder instructions to hide load/mul/div latency
+./dist/asmopt-cli demo.s out.s schedx          # also move safe instructions above branches
 ```
+
+A ready-made sample is in `examples/`:
+
+```
+./dist/asmopt-cli examples/input/input1.s out.s all
+```
+
+`examples/output/out1.s` shows a result for comparison.
 
 View the result:
 
@@ -62,51 +88,54 @@ head -40 out.s      # first 40 lines only
 
 While running, each pass prints what it changed (line number, before and after) to the screen.
 
+## Run the GUI
+
+```
+./dist/asmopt-gui [file.s]
+```
+
+The optional `file.s` is opened on start. In the window you can tick the passes you want (the same ones as the CLI), run them, and compare the original with the optimized code.
+
+## Assembling and running the output
+
+The optimizer's output is a plain `.s` file. The helper script `src/Assm2Execfile/Assm2Exec.sh` turns it into an executable and can run it under QEMU:
+
+```
+./src/Assm2Execfile/Assm2Exec.sh [flags] file.s
+```
+
+| Flag | Meaning |
+|------|---------|
+| `-r` | Run the executable after building (uses `qemu-riscv64`) |
+| `-b` | Also create raw binaries (`.bin` for code, `.data.bin` for data) |
+| `-d` | Print the disassembly |
+| `-o NAME` | Output executable name (default: input name without extension) |
+| `-e LABEL` | Entry point label (default: `_start`, or the only global label) |
+| `-D ADDR` | Data section address (default: `0x10000000`) |
+| `-t ADDR` | Text section address (default: linker default) |
+| `-h` | Help |
+
+Example:
+
+```
+./src/Assm2Execfile/Assm2Exec.sh -r out.s
+```
+
+It needs the RISC-V toolchain and QEMU. On Ubuntu/Debian:
+
+```
+sudo apt install gcc-riscv64-linux-gnu qemu-user
+```
+
 ## Tests
 
-The `tests/` folder has small programs that check individual parts of the optimizer. Build them with:
+Build all the test programs with:
 
 ```
 make tests
 ```
 
-This compiles each `tests/test_*.cpp` into `bin/` (for example `bin/test_LU`). It only builds them; it does not run them.
-
-Run one by giving it an input file:
-
-```
-./bin/test_LU ./tests/Assembly_LU.s
-```
-
-The expected output is saved in `tests/test_<name>_result.txt`. To compare, run:
-
-```
-./bin/test_LU ./tests/Assembly_LU.s | diff - tests/test_LU_result.txt
-```
-
-No output from `diff` means it matches. Keep the `./` before `tests/` in the path, because the saved results contain it.
-
-| Test | Input file | What it checks |
-|------|------------|----------------|
-| `test_gS_gD` | `Assembly1.s` | Parser, destination and source registers |
-| `test_BB_Dom` | none (reads `tests/Assembly2.s` itself) | Basic blocks, CFG, dominance |
-| `test_LA` | `Assembly2.s` | Liveness analysis |
-| `test_DCE` | `Assembly_DCE.s` | Dead code elimination |
-| `test_CPF` | `Assembly_CPF.s` | Constant propagation and folding |
-| `test_CP` | `Assembly_CP.s` | Copy propagation |
-| `test_ECS` | `Assembly_ECS.s` | Common subexpression elimination |
-| `test_PO` | `Assembly_PO.s` | Peephole optimization |
-| `test_NLD` | `Assembly_NLD.s` | Natural loop detection |
-| `test_LU` | `Assembly_LU.s` | Loop unrolling |
-| `test_IS` | `Assembly_IS.s` | Instruction scheduling (run `./bin/test_IS ./tests/Assembly_IS.s x` to match the saved result) |
-
-## Cleaning up
-
-```
-make clean
-```
-
-Removes `build/`, `bin/` and `asmopt`.
+This compiles each test driver into `build/tests/`. It only builds them; it does not run them.
 
 ## Instruction scheduling
 
@@ -131,7 +160,20 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
   uses `x5`/`f10` they are written that way, if it uses `t0`/`fa0` they are written with ABI names
   (integer and floating-point registers are decided separately, by majority).
 
+## Project layout
+
+| Path | Contents |
+|------|----------|
+| `main.cpp` | Command-line entry point |
+| `src/` | Core library: parser, basic blocks, CFG, dominance, liveness, optimization passes, assembly writer |
+| `src/AssemblyLines/` | Line and instruction classes (one per RISC-V instruction format) |
+| `src/Assm2Execfile/` | Script to assemble, link and run the output |
+| `gui/` | Qt GUI |
+| `examples/` | Sample input and output |
+| `docs/` | Project scope document |
+| `dist/` | Built programs |
+
 ## Notes
 
 - Always check `out.s` against your input before relying on it.
-- Output is a plain `.s` file. To run it you need a RISC-V toolchain (for example `riscv64-linux-gnu-as` and `qemu-riscv64`).
+- Passes run in a fixed order regardless of how you list them on the command line.
