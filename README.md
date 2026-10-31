@@ -179,6 +179,115 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `docs/` | Project scope document |
 | `dist/` | Built programs |
 
+## What each file does
+
+### Top level
+
+| File | What it does |
+|------|--------------|
+| `main.cpp` | Command-line entry point. Reads the arguments, turns the pass list into a set (`all` expands to every pass except `schedx`) and hands over to the pass manager. |
+| `Makefile` | Builds the CLI (`make cli`), the GUI (`make gui`) and the test programs (`make tests`), and cleans up (`make clean`). |
+| `CMakeLists.txt` | Builds the Qt GUI. It compiles everything in `src/` into a library and links the GUI to it. |
+| `.gitignore` | Files git should skip (zips, `private/`, `build/`, `.vscode/`). |
+
+### Core: `src/`
+
+**Driver**
+
+| File | What it does |
+|------|--------------|
+| `PassManager.h/.cpp` | Runs the chosen passes in a fixed order and repeats the whole sequence until the code stops changing (max 10 rounds). Used by both the CLI and the GUI. |
+| `Parser.h/.cpp` | Reads the `.s` file line by line and sorts each line into a comment, directive, label or instruction. It also notes whether the file uses `x5`-style or `t0`-style register names. |
+| `AssemblyWriter.h/.cpp` | Writes the optimized program back to a `.s` file. Instructions come from the CFG; comments, directives and data labels come from the original lines and are put back in the right places. |
+
+**Program structure**
+
+| File | What it does |
+|------|--------------|
+| `AssemblyLine.h/.cpp` | Base class for every line of the file (raw text and line number). |
+| `BasicBlock.h/.cpp` | One basic block: its labels, instructions, and the blocks that come before and after it. |
+| `BasicBlockBuilder.h/.cpp` | Finds the leader instructions and splits the program into basic blocks. |
+| `ControlFlowGraph.h/.cpp` | Connects the basic blocks with jump and fall-through edges and picks the entry block (`_start`, else `main`, else the first block). |
+| `ExtendedBasicBlock.h/.cpp` | An extended basic block (EBB): a block plus the blocks that can only be reached through it. |
+| `ExtendedBasicBlockBuilder.h/.cpp` | Builds the EBBs from the CFG. The constant propagation, copy propagation and common subexpression passes work on these. |
+
+**Analysis**
+
+| File | What it does |
+|------|--------------|
+| `DepthFirstSearch.h/.cpp` | Depth-first walk over the CFG, giving preorder, postorder and reverse postorder. |
+| `Dominance.h/.cpp` | Holds the dominators and the immediate dominator of one block. |
+| `DominanceBuilder.h/.cpp` | Computes dominance for every block in the CFG. |
+| `Natural_Loopdetection.h/.cpp` | Finds back edges and the natural loops they form. Used by loop-invariant motion and loop unrolling. |
+| `LivenessAnalysis.h/.cpp` | Works out which registers are live at the start and end of each block. Used by dead code elimination, loop-invariant motion and `schedx`. |
+
+**Optimization passes** (the names you give on the command line are in brackets)
+
+| File | Pass |
+|------|------|
+| `Elim_Unreach_Code.h/.cpp` | Removes blocks that can never be reached (`unreach`). |
+| `Constant_Prop_Flod.h/.cpp` | Replaces registers with known constant values and folds the arithmetic (`cpf`). |
+| `Copy_Prop.h/.cpp` | Uses the original register instead of a copy of it (`cp`). |
+| `Elim_Common_SubExp.h/.cpp` | Reuses a result instead of computing the same expression again, using value numbering (`ecs`). |
+| `Peephole_Optimization.h/.cpp` | Small local clean-ups: no-ops, self copies, redundant copy pairs, repeated computations, redundant reloads (`po`). |
+| `Elim_Dead_Code.h/.cpp` | Removes instructions whose result is never used (`dce`). |
+| `Loop_Invariant_Motion.h/.cpp` | Moves computations that do not change inside a loop to a block before the loop (`licm`). |
+| `Loop_Unrolling.h/.cpp` | Fully unrolls loops with a small fixed trip count, and partially unrolls others (`lu`). |
+| `Instruction_Scheduling.h/.cpp` | Reorders instructions inside each block to hide latency; with `schedx` it can also move safe instructions above a branch (`sched`, `schedx`). |
+
+### Line types: `src/AssemblyLines/`
+
+| File | What it does |
+|------|--------------|
+| `Comment.h/.cpp` | A comment or blank line. |
+| `Directive.h/.cpp` | An assembler directive such as `.data` or `.word`, with its name and arguments. |
+| `Label.h/.cpp` | A label such as `main:`, linked to the instruction that follows it. |
+| `Instruction.h/.cpp` | Base class for instructions: mnemonic, operands, whether it is a jump, call or return, and the registers it reads and writes. |
+
+### Instruction types: `src/AssemblyLines/Instruction/`
+
+One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
+
+| File prefix | Covers |
+|-------------|--------|
+| `Rtype` | Register-register instructions such as `add`, `sub`, `and` |
+| `Itype` | Immediate, load and `jalr` instructions such as `addi`, `lw` |
+| `Stype` | Stores such as `sw` |
+| `Btype` | Conditional branches such as `beq`, `bne` |
+| `Utype` | `lui` and `auipc` |
+| `Jtype` | `jal` |
+| `Multiplytype` | The M extension: `mul`, `div`, `rem` |
+| `Atomictype` | The A extension: atomic operations |
+| `Floatingtype` | Floating-point instructions |
+| `Compressedtype` | Compressed (16-bit) instructions |
+| `Pseudotype` | Pseudo-instructions such as `li`, `mv`, `la`, `nop`, `ret` |
+
+### Other tools in `src/`
+
+| File | What it does |
+|------|--------------|
+| `Assm2Execfile/Assm2Exec.sh` | Assembles and links a `.s` file with the RISC-V toolchain and can run it under QEMU. See [Assembling and running the output](#assembling-and-running-the-output). |
+| `CpuSpecs/` | A separate small program that prints details of the computer's CPU. It is not part of the optimizer and the Makefile does not build it. |
+
+### GUI: `gui/`
+
+| File | What it does |
+|------|--------------|
+| `main.cpp` | GUI entry point. Starts the Qt application and opens the file given on the command line, if any. |
+| `MainWindow.h/.cpp` | The main window. Holds the menu and toolbar, puts the panels together, and runs the optimizer when you press Optimize. |
+| `PassPanel.h/.cpp` | The list of tick boxes for the passes, with the Optimize button and the summary below it. |
+| `EditorPane.h/.cpp` | A text box that shows the input or output code and can highlight lines. |
+| `Optimizer.h/.cpp` | Connects the GUI to the pass manager. It lists the passes, parses a pass list, runs the optimizer and captures its log. |
+| `DiffUtil.h/.cpp` | Compares the input and output line by line (to colour the changes) and counts instructions. |
+
+### Other folders
+
+| Folder | What it holds |
+|--------|---------------|
+| `examples/input/`, `examples/output/` | A sample program and an example of its optimized result. |
+| `docs/` | The project scope document. |
+| `dist/` | The built programs (`asmopt-cli`, `asmopt-gui`). |
+
 ## Notes
 
 - Always check `out.s` against your input before relying on it.
