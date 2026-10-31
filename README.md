@@ -107,6 +107,16 @@ The optional `file.s` is opened on start. In the window you can tick the passes 
 
 An AppImage is a single file that runs the GUI on most Linux distributions without installing Qt.
 
+**Just want to use it?** You don't need to build it. Download the latest `.AppImage` from the
+Releases page then:
+
+```
+chmod +x RISC-V_Assembly_Optimizer-x86_64.AppImage
+./RISC-V_Assembly_Optimizer-x86_64.AppImage [file.s]
+```
+
+**Building it yourself:**
+
 ```
 ./packaging/build-appimage.sh        # or: make appimage
 ```
@@ -130,6 +140,31 @@ Notes:
 - You need `podman` (`sudo apt install podman` on Ubuntu/Debian, `sudo dnf install podman` on Fedora) and an internet connection for the first run.
 - Intermediate files go to `build/appimage/`. Only the finished AppImage goes to `dist/`.
 - `packaging/tools/` and `*.AppImage` are large, so they are kept out of git (listed in `.gitignore`).
+
+## Automatic builds (GitHub Actions)
+
+The workflow in `.github/workflows/build.yml` runs on GitHub's servers, so you don't have to build everything by hand.
+
+| When | What happens |
+|------|--------------|
+| Every push to `master`, and every pull request | Builds the CLI and the GUI on Ubuntu 22.04 and runs a quick check: it optimizes `examples/workflow.s` with every pass and makes sure the output file is not empty. |
+| You push a tag that starts with `v` (for example `v1.0`) | Does the above, then builds the Linux AppImage, starts it for 5 seconds on a virtual screen to check it does not crash, and attaches it to a new GitHub Release. |
+| You press **Run workflow** in the Actions tab | Builds the AppImage on demand. It is saved as a downloadable file on the run page, and no Release is created. |
+
+The jobs, in order:
+
+1. **build**: compiles the CLI and the GUI and runs the quick check.
+2. **appimage**: runs only for a `v*` tag or the manual button. It downloads `linuxdeploy` and its Qt plugin, builds the AppImage and smoke-tests it. It runs on Ubuntu 22.04 on purpose, so the AppImage also works on older distributions.
+3. **release**: runs only for a `v*` tag. It collects the AppImage and publishes it on the Releases page.
+
+**To publish a new version:**
+
+```
+git tag v1.0
+git push origin v1.0
+```
+
+After a few minutes the AppImage appears under the repository's Releases. Pushing a tag creates a public release, so test with the **Run workflow** button first.
 
 ## Assembling and running the output
 
@@ -206,6 +241,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `src/Assm2Execfile/` | Script to assemble, link and run the output |
 | `gui/` | Qt GUI |
 | `packaging/` | Scripts and files to build the GUI as a Linux AppImage |
+| `.github/workflows/` | GitHub Actions workflow that builds, tests and publishes releases |
 | `examples/` | Sample input and output |
 | `docs/` | Project scope document |
 | `dist/` | Built programs |
@@ -219,7 +255,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `main.cpp` | Command-line entry point. Reads the arguments, turns the pass list into a set (`all` expands to every pass except `schedx`) and hands over to the pass manager. |
 | `Makefile` | Builds the CLI (`make cli`), the GUI (`make gui`), the Linux AppImage (`make appimage`) and the test programs (`make tests`), and cleans up (`make clean`). |
 | `CMakeLists.txt` | Builds the Qt GUI. It compiles everything in `src/` into a library and links the GUI to it. |
-| `.gitignore` | Files git should skip (zips, `private/`, `build/`, `.vscode/`). |
+| `.gitignore` | Files git should skip (zips, `private/`, `build/`, `.vscode/`, `*.AppImage`, `packaging/tools/`). |
 
 ### Core: `src/`
 
@@ -321,6 +357,12 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 | `asmopt-gui.desktop` | The desktop entry (name, icon, category) that goes inside the AppImage. |
 | `asmopt-gui.png` | The application icon. |
 | `tools/` | Created by `get-tools.sh`. Holds the downloaded tools and is not stored in git. |
+
+### GitHub Actions: `.github/workflows/`
+
+| File | What it does |
+|------|--------------|
+| `build.yml` | The automatic build. It has three jobs: `build` (compile and quick check), `appimage` (build and smoke-test the AppImage) and `release` (publish the AppImage on GitHub Releases for `v*` tags). |
 
 ### Other folders
 

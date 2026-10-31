@@ -1,0 +1,112 @@
+# Runs on GitHub's servers.
+#   every push / pull request : build the command-line tool and the GUI, run a quick check
+#   tag like v1.0             : also build the Linux AppImage and attach it to one GitHub Release
+#   "Run workflow" button     
+name: asmopt build and release
+
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # CLI + GUI compile check
+  build:
+
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools and Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake qt6-base-dev libgl1-mesa-dev
+
+      - name: Build the command-line tool
+        run: make -j"$(nproc)" cli
+
+      - name: Quick check (optimize workflow.s with every pass)
+        run: |
+          ./dist/asmopt-cli examples/workflow.s /tmp/out.s all
+          test -s /tmp/out.s
+
+      - name: Build the GUI
+        run: make gui
+
+  # Linux AppImage
+  appimage:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04          # old on purpose: the AppImage then runs on older distros too
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools, Qt and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake qt6-base-dev libgl1-mesa-dev \
+                                  libxkbcommon-x11-0 file wget xvfb
+          sudo apt-get install -y qmake6 || true
+
+      # Skipped when the two files are already in the repository (packaging/tools/).
+      - name: Get linuxdeploy
+        run: |
+          mkdir -p packaging/tools
+          cd packaging/tools
+          [ -f linuxdeploy-x86_64.AppImage ] || wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          [ -f linuxdeploy-plugin-qt-x86_64.AppImage ] || wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x *.AppImage
+
+      - name: Build the AppImage
+        run: |
+          export APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 QMAKE="$(which qmake6)"
+          export PATH="$GITHUB_WORKSPACE/packaging/tools:$PATH"
+          mkdir -p dist
+          cmake -S . -B build/appimage -DCMAKE_BUILD_TYPE=Release \
+                -DGUI_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
+          cmake --build build/appimage -j"$(nproc)"
+          cd dist
+          "$GITHUB_WORKSPACE/packaging/tools/linuxdeploy-x86_64.AppImage" \
+              --appdir "$GITHUB_WORKSPACE/build/appimage/AppDir" \
+              -e "$GITHUB_WORKSPACE/dist/asmopt-gui" \
+              -d "$GITHUB_WORKSPACE/packaging/asmopt-gui.desktop" \
+              -i "$GITHUB_WORKSPACE/packaging/asmopt-gui.png" \
+              --plugin qt --output appimage
+
+      # Start it for 5 seconds on a virtual screen. Exit code 124 = still running when the timer
+      # stopped it = it started fine. Anything else (e.g. a crash at start-up) fails the build.
+      - name: Smoke test the AppImage
+        run: |
+          chmod +x dist/*.AppImage
+          set +e
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 5 dist/RISC-V_Assembly_Optimizer-x86_64.AppImage examples/workflow.s
+          code=$?
+          echo "exit code: $code"
+          [ "$code" -eq 124 ]
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RISC-V_Assembly_Optimizer-AppImage
+          path: dist/*.AppImage
+   # release
+  release:
+    needs: [appimage]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write              # needed to create the Release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - run: ls -l artifacts
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
