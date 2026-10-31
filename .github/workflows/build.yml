@@ -1,7 +1,8 @@
 # Runs on GitHub's servers.
 #   every push / pull request : build the command-line tool and the GUI, run a quick check
-#   tag like v1.0             : also build the Linux AppImage and attach it to one GitHub Release
-#   "Run workflow" button     
+#   tag like v1.0             : also build the Linux AppImage, a Windows zip and a macOS zip,
+#                               and attach all three to one GitHub Release
+#   "Run workflow" button     : build the three packages on demand (Actions tab), no release
 name: asmopt build and release
 
 
@@ -35,7 +36,7 @@ jobs:
           test -s /tmp/out.s
 
       - name: Build the GUI
-        run: make gui
+        run: make -j"$(nproc)" gui
 
   # Linux AppImage
   appimage:
@@ -83,7 +84,7 @@ jobs:
         run: |
           chmod +x dist/*.AppImage
           set +e
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 5 dist/RISC-V_Assembly_Optimizer-x86_64.AppImage examples/workflow.s
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 5 dist/*.AppImage examples/workflow.s
           code=$?
           echo "exit code: $code"
           [ "$code" -eq 124 ]
@@ -92,10 +93,92 @@ jobs:
         with:
           name: RISC-V_Assembly_Optimizer-AppImage
           path: dist/*.AppImage
-   # release
+
+  # Windows zip
+  windows:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.3'
+          cache: true
+
+      - name: Build the GUI
+        run: |
+          cmake -S . -B build/win -DGUI_OUTPUT_DIR="$env:GITHUB_WORKSPACE/build/win/bin"
+          cmake --build build/win --config Release
+
+      # windeployqt copies the Qt DLLs the program needs next to the .exe.
+      - name: Collect the files
+        run: |
+          $exe = (Get-ChildItem -Recurse build/win/bin -Filter asmopt-gui.exe | Select-Object -First 1).FullName
+          if (-not $exe) { throw "asmopt-gui.exe was not found in build/win/bin" }
+          $stage = "Assembly_Optimizer-windows"
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item $exe $stage
+          Copy-Item examples/workflow.s $stage
+          windeployqt --release --no-translations --compiler-runtime "$stage/asmopt-gui.exe"
+          Compress-Archive -Path $stage -DestinationPath Assembly_Optimizer-windows.zip
+
+      # If a DLL is missing the program exits immediately; if it is still running after 5 s it is fine.
+      - name: Smoke test
+        run: |
+          $p = Start-Process -FilePath "Assembly_Optimizer-windows/asmopt-gui.exe" -ArgumentList "workflow.s" -WorkingDirectory "Assembly_Optimizer-windows" -PassThru
+          Start-Sleep -Seconds 5
+          if ($p.HasExited) { throw "The program exited by itself (exit code $($p.ExitCode))" }
+          Stop-Process -Id $p.Id
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Assembly_Optimizer-windows
+          path: Assembly_Optimizer-windows.zip
+
+  # macOS zip
+  macos:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest          # Apple-silicon (M1 or newer) Mac
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.*'     # Qt below 6.9 links the AGL framework, which macOS 26 removed
+          cache: true
+
+      - name: Build the GUI
+        run: |
+          cmake -S . -B build/mac -DCMAKE_BUILD_TYPE=Release \
+                -DGUI_OUTPUT_DIR="$GITHUB_WORKSPACE/build/mac/bin"
+          cmake --build build/mac -j
+
+      # macdeployqt copies Qt into the .app. Apple-silicon Macs refuse programs without any
+      # signature, so sign it ad hoc ("-"): free, but still shows the "unidentified developer" warning.
+      - name: Collect the files
+        run: |
+          APP="$GITHUB_WORKSPACE/build/mac/bin/asmopt-gui.app"
+          macdeployqt "$APP"
+          codesign --force --deep -s - "$APP"
+          mkdir -p stage
+          cp -R "$APP" stage/
+          cp examples/workflow.s stage/
+          ditto -c -k --keepParent stage Assembly_Optimizer-macos.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Assembly_Optimizer-macos
+          path: Assembly_Optimizer-macos.zip
+
+  # GitHub Release
   release:
-    needs: [appimage]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [appimage, windows, macos]
+    if: false #startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     permissions:
       contents: write              # needed to create the Release

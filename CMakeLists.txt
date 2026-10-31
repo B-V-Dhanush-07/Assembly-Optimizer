@@ -30,6 +30,10 @@ target_include_directories(asmcore PUBLIC ${CMAKE_SOURCE_DIR})
 
 # every .cpp / .h in gui/ is picked up automatically: just add a file there and re-run make gui
 file(GLOB GUI_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/gui/*.cpp ${CMAKE_SOURCE_DIR}/gui/*.h)
-add_executable(asmopt-gui ${GUI_SOURCES})
+add_executable(asmopt-gui MACOSX_BUNDLE ${GUI_SOURCES})
 target_link_libraries(asmopt-gui PRIVATE asmcore Qt${QT_VERSION_MAJOR}::Widgets)
-set_target_properties(asmopt-gui PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/dist")
+set(GUI_OUTPUT_DIR "${CMAKE_SOURCE_DIR}/dist" CACHE PATH "Folder for the finished asmopt-gui")
+set_target_properties(asmopt-gui PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY         "${GUI_OUTPUT_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${GUI_OUTPUT_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG   "${GUI_OUTPUT_DIR}")
