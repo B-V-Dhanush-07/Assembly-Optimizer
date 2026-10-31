@@ -1,42 +1,51 @@
-# Assembly Optimizer
+# RISC-V Assembly Optimizer
 #
-#   make            build the optimizer  ->  ./asmopt
-#   make tests      build every test driver  ->  bin/test_*
-#   make clean      remove build output
+#   make            builds cli and gui                       ->  dist/asmopt-cli dist/asmopt-gui
+#	make cli        builds cli                               ->  dist/asmopt-cli
+#   make gui        build the Qt GUI                         ->  dist/asmopt-gui
+#   make tests      build every test driver                  ->  build/tests/
+#   make clean      delete build/ and the two programs in dist/ 
 
 ifeq ($(origin CXX),default)
 CXX := c++
 endif
 CXXFLAGS ?= -std=c++17 -O2
 
-TARGET := asmopt
+TARGET := dist/asmopt-cli
 
 SRC := $(wildcard src/*.cpp) \
        $(wildcard src/AssemblyLines/*.cpp) \
        $(wildcard src/AssemblyLines/Instruction/*.cpp)
-OBJ := $(SRC:%.cpp=build/%.o)
+OBJ := $(SRC:%.cpp=build/cli/%.o)
 
 TEST_SRC := $(wildcard tests/test_*.cpp)
-TEST_BIN := $(TEST_SRC:tests/%.cpp=bin/%)
+TEST_BIN := $(TEST_SRC:tests/%.cpp=build/tests/%)
 
-.PHONY: all tests clean
+.PHONY: all cli gui tests clean
 
-all: $(TARGET)
+all: cli gui
 
-$(TARGET): main.cpp $(OBJ)
-	$(CXX) $(CXXFLAGS) main.cpp $(OBJ) -o $@
+cli: main.cpp $(OBJ)
+	@mkdir -p dist
+	$(CXX) $(CXXFLAGS) main.cpp $(OBJ) -o $(TARGET)
+	@echo "Built dist/asmopt-cli"
 
-build/%.o: %.cpp
+build/cli/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 tests: $(TEST_BIN)
 
-bin/%: tests/%.cpp $(OBJ)
-	@mkdir -p bin
+build/tests/%: tests/%.cpp $(OBJ)
+	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $< $(OBJ) -o $@
 
+gui:
+	cmake -S . -B build/gui -DCMAKE_BUILD_TYPE=Release
+	cmake --build build/gui -j
+	@echo "Built dist/asmopt-gui"
+
 clean:
-	rm -rf build bin $(TARGET)
+	rm -rf build
 
 -include $(OBJ:.o=.d)

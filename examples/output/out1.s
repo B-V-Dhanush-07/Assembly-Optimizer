@@ -1,4 +1,5 @@
 # Optimized by Assembly-Optimizer
+    # Optimized by Assembly-Optimizer
 .data
 arr:    .word 3, 5, 7, 9
 res:    .word 0, 0, 0, 0
@@ -8,25 +9,19 @@ res:    .word 0, 0, 0, 0
 
 main:
     # ---- 1. constant folding, copy propagation, CSE, peephole, dead code ----
-    li   t1, 5
-    li t3, 20  # 20 (folded)
-    add  t5, t3, t1  # uses the copy: 25
+    li t5, 25  # uses the copy: 25
 
     # ---- 2. loop: invariant multiply (LICM) and fixed trip count (unrolling) ----
     li   a4, 6
     li   a5, 7
     li   s0, 0
-    li   s1, 4
     mul  s3, a4, a5  # same every iteration: hoisted out
 loop:
     add  s0, s0, s3
-    addi s1, s1, -1
     add  s0, s0, s3
-    addi s1, s1, -1
     add  s0, s0, s3
-    addi s1, s1, -1
     add  s0, s0, s3
-    addi s1, s1, -1
+    li s1, 0
 
     # ---- 3. loads and multiply feeding the next instruction (scheduling) ----
     la   s2, arr
