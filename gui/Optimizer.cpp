@@ -4,21 +4,8 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "../src/Parser.h"
-#include "../src/BasicBlockBuilder.h"
-#include "../src/ControlFlowGraph.h"
-#include "../src/ExtendedBasicBlockBuilder.h"
-#include "../src/LivenessAnalysis.h"
-#include "../src/Elim_Unreach_Code.h"
-#include "../src/Constant_Prop_Flod.h"
-#include "../src/Copy_Prop.h"
-#include "../src/Elim_Common_SubExp.h"
-#include "../src/Peephole_Optimization.h"
-#include "../src/Elim_Dead_Code.h"
-#include "../src/Loop_Invariant_Motion.h"
-#include "../src/Loop_Unrolling.h"
-#include "../src/Instruction_Scheduling.h"
-#include "../src/AssemblyWriter.h"
+#include "../src/PassManager.h"
+
 
 namespace Optimizer {
 
@@ -77,54 +64,12 @@ public:
 Result run(const std::string& inputPath,const std::string& outputPath,const std::set<std::string>& passSet) {
     Result result;
     CoutCapture capture;
-    auto on = [&](const char* name) { return passSet.count(name) != 0; };
-
     try {
-        Parser parser;
-        parser.parse(inputPath);
-
-        BasicBlockBuilder blockBuilder(parser.getLines());
-        blockBuilder.build();
-
-        ControlFlowGraph cfg(blockBuilder.getBlocks());
-        cfg.build();
-
-        if (on("unreach")) {
-            Elim_Unreach_Code(cfg).run();
-        }
-
-        { ExtendedBasicBlockBuilder ebbBuilder;
-            ebbBuilder.build(cfg);
-            if (on("cpf")) { Constant_Prop_Flod().run(ebbBuilder.getEBBs()); }
-            if (on("cp"))  { Copy_Prop().run(ebbBuilder.getEBBs()); }
-            if (on("ecs")) { Elim_Commom_SubExp().run(ebbBuilder.getEBBs()); }
-        }
-
-        if (on("po")) {
-            Peephole_Optimization().run(cfg.getBlocks(), 5);
-        }
-        if (on("dce")) {
-            LivenessAnalysis liveness(cfg);
-            DeadCodeElimination(cfg, liveness).run();
-        }
-
-        Loop_Invariant_Motion licm(cfg);
-        Loop_Unrolling unroller(cfg);
-        if (on("licm")) { licm.run(); }
-        if (on("lu"))   { unroller.run(); }
-
-        if (on("sched") || on("schedx")) {
-            Instruction_Scheduling::Options schedOptions;
-            schedOptions.crossBranch = on("schedx");
-            Instruction_Scheduling(cfg, parser, schedOptions).run();
-        }
-
-        AssemblyWriter::Options options;
+        ::PassManager::Options options;
         options.header = "# Optimized by RISC-V Assembly Optimizer";
-        AssemblyWriter writer(parser, cfg, options);
 
         std::string error;
-        if (!writer.writeToFile(outputPath, &error)) {
+        if (!::PassManager::run(inputPath, outputPath, passSet, options, &error)) {
             result.error = error;
             result.log = capture.str();
             return result;
@@ -137,5 +82,4 @@ Result run(const std::string& inputPath,const std::string& outputPath,const std:
     result.log = capture.str();
     return result;
 }
-
-} 
+}

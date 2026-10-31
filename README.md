@@ -15,12 +15,11 @@
 Run from the project root:
 
 ```
-make            # builds the CLI and the GUI
+make            # builds only the CLI      -> dist/asmopt-cli
 make cli        # builds only the CLI      -> dist/asmopt-cli
 make gui        # builds only the Qt GUI   -> dist/asmopt-gui
 ```
 
-If Qt is not installed, use `make cli`, because plain `make` also builds the GUI.
 
 To remove build output:
 
@@ -59,6 +58,12 @@ Give one pass, or several separated by commas with no spaces. Use `all` to run e
 | `sched` | Instruction scheduling inside each basic block (list scheduling, critical-path priority) |
 | `schedx` | `sched` plus hoisting safe instructions above a branch inside an EBB (not part of `all`) |
 | `all` | Everything above except `schedx`, in this order |
+
+## Repeating until stable
+
+Passes are not run just once. After the last pass (`sched`) finishes, the whole sequence starts again from the first pass on the new code, because one round often exposes work for the next (for example, folding a constant can make a copy dead, which `dce` only removes on the following round). This repeats until a round produces exactly the same code as the one before, or until 10 rounds have run. The output shows `=== Round n ===` for each round. If you pick no passes, there is only one round.
+
+This is handled by the pass manager (`src/PassManager.*`), which both the CLI and the GUI use.
 
 ## Examples
 
@@ -166,6 +171,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 |------|----------|
 | `main.cpp` | Command-line entry point |
 | `src/` | Core library: parser, basic blocks, CFG, dominance, liveness, optimization passes, assembly writer |
+| `src/PassManager.*` | Runs the passes in order and repeats them until the code stops changing (used by CLI and GUI) |
 | `src/AssemblyLines/` | Line and instruction classes (one per RISC-V instruction format) |
 | `src/Assm2Execfile/` | Script to assemble, link and run the output |
 | `gui/` | Qt GUI |
@@ -176,4 +182,4 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 ## Notes
 
 - Always check `out.s` against your input before relying on it.
-- Passes run in a fixed order regardless of how you list them on the command line.
+- Passes run in a fixed order regardless of how you list them on the command line, and the whole sequence repeats until nothing changes.

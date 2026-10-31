@@ -1,6 +1,6 @@
 # RISC-V Assembly Optimizer
 #
-#   make            builds cli and gui                       ->  dist/asmopt-cli dist/asmopt-gui
+#   make            builds cli                               ->  dist/asmopt-cli
 #	make cli        builds cli                               ->  dist/asmopt-cli
 #   make gui        build the Qt GUI                         ->  dist/asmopt-gui
 #   make tests      build every test driver                  ->  build/tests/
@@ -23,7 +23,7 @@ TEST_BIN := $(TEST_SRC:tests/%.cpp=build/tests/%)
 
 .PHONY: all cli gui tests clean
 
-all: cli gui
+all: cli
 
 cli: main.cpp $(OBJ)
 	@mkdir -p dist
