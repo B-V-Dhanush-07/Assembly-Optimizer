@@ -3,6 +3,7 @@
 #   make            builds cli                               ->  dist/asmopt-cli
 #	make cli        builds cli                               ->  dist/asmopt-cli
 #   make gui        build the Qt GUI                         ->  dist/asmopt-gui
+#   make appimage   build the GUI as a Linux AppImage        ->  dist/*.AppImage  (needs podman)
 #   make tests      build every test driver                  ->  build/tests/
 #   make clean      delete build/ and the two programs in dist/ 
 
@@ -21,7 +22,7 @@ OBJ := $(SRC:%.cpp=build/cli/%.o)
 TEST_SRC := $(wildcard tests/test_*.cpp)
 TEST_BIN := $(TEST_SRC:tests/%.cpp=build/tests/%)
 
-.PHONY: all cli gui tests clean
+.PHONY: all cli gui appimage tests clean
 
 all: cli
 
@@ -44,6 +45,9 @@ gui:
 	cmake -S . -B build/gui -DCMAKE_BUILD_TYPE=Release
 	cmake --build build/gui -j
 	@echo "Built dist/asmopt-gui"
+
+appimage :
+	./packaging/build-appimage.sh
 
 clean:
 	rm -rf build

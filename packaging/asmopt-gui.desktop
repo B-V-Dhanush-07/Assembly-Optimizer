@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=RISC-V Assembly Optimizer
+Exec=asmopt-gui
+Icon=asmopt-gui
+Categories=Development;

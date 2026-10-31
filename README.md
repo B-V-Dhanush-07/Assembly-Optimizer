@@ -8,6 +8,7 @@
 |-----|----------|
 | CLI | `make` and a C++17 compiler (`g++` or `clang++`) |
 | GUI | `cmake` (3.16+) and Qt 5 or Qt 6 (Widgets) |
+| Linux AppImage of the GUI | `podman` (everything else is downloaded or installed inside the container) |
 | Running the optimized output | A RISC-V toolchain and emulator (see [Assembling and running the output](#assembling-and-running-the-output)) |
 
 ## Build
@@ -15,9 +16,10 @@
 Run from the project root:
 
 ```
-make            # builds only the CLI      -> dist/asmopt-cli
-make cli        # builds only the CLI      -> dist/asmopt-cli
-make gui        # builds only the Qt GUI   -> dist/asmopt-gui
+make            # builds only the CLI                -> dist/asmopt-cli
+make cli        # builds only the CLI                -> dist/asmopt-cli
+make gui        # builds only the Qt GUI             -> dist/asmopt-gui
+make appimage   # builds the GUI as a Linux AppImage -> dist/*.AppImage (needs podman, see below)
 ```
 
 
@@ -101,6 +103,34 @@ While running, each pass prints what it changed (line number, before and after) 
 
 The optional `file.s` is opened on start. In the window you can tick the passes you want (the same ones as the CLI), run them, and compare the original with the optimized code.
 
+## Build the GUI as a Linux AppImage
+
+An AppImage is a single file that runs the GUI on most Linux distributions without installing Qt.
+
+```
+./packaging/build-appimage.sh        # or: make appimage
+```
+
+The finished file is written to `dist/` (look for `dist/*.AppImage`). Make it executable if needed and run it:
+
+```
+chmod +x dist/*.AppImage
+./dist/*.AppImage [file.s]
+```
+
+What the script does:
+
+1. Downloads the packaging tools (`linuxdeploy` and its Qt plugin) into `packaging/tools/`, only if they are not there yet.
+2. Builds a container image called `asmopt-builder` (Ubuntu 22.04 with a compiler, CMake and Qt 6). This is slow the first time and reused afterwards.
+3. Compiles the GUI inside the container and packs it, together with the Qt libraries it needs, into the AppImage.
+
+Notes:
+
+- It builds inside an Ubuntu 22.04 container because an AppImage built directly on a very new distro (for example Fedora 44) can crash at start-up on other systems.
+- You need `podman` (`sudo apt install podman` on Ubuntu/Debian, `sudo dnf install podman` on Fedora) and an internet connection for the first run.
+- Intermediate files go to `build/appimage/`. Only the finished AppImage goes to `dist/`.
+- `packaging/tools/` and `*.AppImage` are large, so they are kept out of git (listed in `.gitignore`).
+
 ## Assembling and running the output
 
 The optimizer's output is a plain `.s` file. The helper script `src/Assm2Execfile/Assm2Exec.sh` turns it into an executable and can run it under QEMU:
@@ -175,6 +205,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `src/AssemblyLines/` | Line and instruction classes (one per RISC-V instruction format) |
 | `src/Assm2Execfile/` | Script to assemble, link and run the output |
 | `gui/` | Qt GUI |
+| `packaging/` | Scripts and files to build the GUI as a Linux AppImage |
 | `examples/` | Sample input and output |
 | `docs/` | Project scope document |
 | `dist/` | Built programs |
@@ -186,7 +217,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | File | What it does |
 |------|--------------|
 | `main.cpp` | Command-line entry point. Reads the arguments, turns the pass list into a set (`all` expands to every pass except `schedx`) and hands over to the pass manager. |
-| `Makefile` | Builds the CLI (`make cli`), the GUI (`make gui`) and the test programs (`make tests`), and cleans up (`make clean`). |
+| `Makefile` | Builds the CLI (`make cli`), the GUI (`make gui`), the Linux AppImage (`make appimage`) and the test programs (`make tests`), and cleans up (`make clean`). |
 | `CMakeLists.txt` | Builds the Qt GUI. It compiles everything in `src/` into a library and links the GUI to it. |
 | `.gitignore` | Files git should skip (zips, `private/`, `build/`, `.vscode/`). |
 
@@ -280,13 +311,24 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 | `Optimizer.h/.cpp` | Connects the GUI to the pass manager. It lists the passes, parses a pass list, runs the optimizer and captures its log. |
 | `DiffUtil.h/.cpp` | Compares the input and output line by line (to colour the changes) and counts instructions. |
 
+### Packaging: `packaging/`
+
+| File | What it does |
+|------|--------------|
+| `build-appimage.sh` | Builds the AppImage: fetches the tools, builds the container image, then compiles and packs the GUI inside it. |
+| `get-tools.sh` | Downloads `linuxdeploy` and its Qt plugin into `packaging/tools/` if they are missing. Called by `build-appimage.sh`. |
+| `Containerfile` | Describes the build container: Ubuntu 22.04 with a compiler, CMake and Qt 6. |
+| `asmopt-gui.desktop` | The desktop entry (name, icon, category) that goes inside the AppImage. |
+| `asmopt-gui.png` | The application icon. |
+| `tools/` | Created by `get-tools.sh`. Holds the downloaded tools and is not stored in git. |
+
 ### Other folders
 
 | Folder | What it holds |
 |--------|---------------|
 | `examples/input/`, `examples/output/` | A sample program and an example of its optimized result. |
 | `docs/` | The project scope document. |
-| `dist/` | The built programs (`asmopt-cli`, `asmopt-gui`). |
+| `dist/` | The built programs (`asmopt-cli`, `asmopt-gui`) and the AppImage. |
 
 ## Notes
 
