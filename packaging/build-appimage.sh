@@ -30,9 +30,13 @@ podman run --rm -v "$ROOT":/work:Z -w /work asmopt-builder bash -c '
   rm -rf build/appimage
   cmake -S . -B build/appimage -DCMAKE_BUILD_TYPE=Release -DGUI_OUTPUT_DIR=/work/build/appimage/bin
   cmake --build build/appimage -j
+  # Package the binary that was just built INSIDE the container (build/appimage/bin), never a
+  # dist/asmopt-gui built earlier on the host: that one is linked against the host Qt and does
+  # not match the Qt libraries bundled from the container.
+  test -x /work/build/appimage/bin/asmopt-gui
   cd dist
   /work/packaging/tools/linuxdeploy-x86_64.AppImage --appdir /work/build/appimage/AppDir \
-      -e /work/dist/asmopt-gui \
+      -e /work/build/appimage/bin/asmopt-gui \
       -d /work/packaging/asmopt-gui.desktop -i /work/packaging/asmopt-gui.png \
       --plugin qt --output appimage
 '
