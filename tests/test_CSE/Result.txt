@@ -1,0 +1,28 @@
+Input assembly: tests/test_CSE/Assembly_CSE.s
+
+========== COMMON SUBEXPRESSION ELIMINATION TEST ==========
+Basic blocks: 7   EBBs: 2
+  EBB 0: leader B0 (main), blocks B0 B1 B2 B3 B6
+  EBB 1: leader B4 (.L_join), blocks B4 B5
+
+Replaced instructions:
+  B0: add t3, t0, t1   ->   mv t3, t2
+  B0: add t4, t1, t0   ->   mv t4, t2
+  B0: sub a2, t0, t1   ->   mv a2, t5
+  B0: addi a4, t0, 5   ->   mv a4, a3
+  B0: li s3, 100   ->   mv s3, s2
+  B0: add s5, s3, s3   ->   mv s5, s4
+  B0: lw s7, 0(a0)   ->   mv s7, s6
+  B0: add s10, t0, t1   ->   mv s10, t3
+  B1: add a6, t0, t1   ->   mv a6, t3
+  B2: add a1, s2, s4   ->   mv a1, s0
+  B3: add a5, t0, t1   ->   mv a5, t3
+  B4: lw a3, 0(sp)   ->   mv a3, a2
+WARNING: B0 (main): `addi a5, t0, 0x5` could become `mv a5, a3` (the same constant is spelled differently)
+
+Execution paths compared before/after: 7
+Expected replacement table checked for the default input.
+
+All common-subexpression checks passed (1 warning(s)).
+
+====== COMMON SUBEXPRESSION ELIMINATION TEST COMPLETED ======

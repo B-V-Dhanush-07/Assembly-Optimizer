@@ -1,0 +1,34 @@
+Input assembly: tests/test_CP/Assembly_CP.s
+
+========== COPY PROPAGATION TEST ==========
+Basic blocks: 9   EBBs: 3
+  EBB 0: leader B0 (main), blocks B0 B1 B2 B3 B8
+  EBB 1: leader B4 (.L_join), blocks B4
+  EBB 2: leader B5 (.L_loop), blocks B5 B6 B7
+
+Rewritten instructions:
+  B0: add t2, t1, t1   ->   add t2, t0, t0
+  B0: mv t3, t1   ->   mv t3, t0
+  B0: add t4, t3, t2   ->   add t4, t0, t2
+  B0: addi t5, t1, 0   ->   addi t5, t0, 0
+  B0: add t6, zero, t5   ->   add t6, zero, t0
+  B0: sw t3, 0(t6)   ->   sw t0, 0(t0)
+  B0: lw a6, 4(t5)   ->   lw a6, 4(t0)
+  B0: add a2, t1, t3   ->   add a2, t1, t0
+  B0: bne s1, a4, .L_else   ->   bne s0, a0, .L_else
+  B1: add a7, a4, s1   ->   add a7, a0, s0
+  B2: add s2, s1, s1   ->   add s2, s0, s0
+  B2: add s5, s3, s3   ->   add s5, s4, s4
+  B3: sub a7, a4, s1   ->   sub a7, a0, s0
+  B4: add x30, x28, x28   ->   add t5, t4, t4
+  B5: add t2, t0, t0   ->   add t2, t1, t1
+  B6: add t5, a1, a1   ->   add t5, s9, s9
+WARNING: B0 (main): `addi t1, t1, 1` could become `addi t1, t0, 1` (a register it also writes, or a copy form the pass does not look for)
+WARNING: B4 (.L_join): `add s11, s10, s10` could become `add s11, s8, s8` (a register it also writes, or a copy form the pass does not look for)
+
+Execution paths compared before/after: 9
+Expected rewrite table checked for the default input.
+
+All copy-propagation checks passed (2 warning(s)).
+
+====== COPY PROPAGATION TEST COMPLETED ======
