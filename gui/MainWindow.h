@@ -5,6 +5,7 @@
 // toolbar, and runs Optimizer::run() when asked. Layout details live in the part classes.
 
 #include <QMainWindow>
+#include <QtGlobal>
 #include <QString>
 #include <memory>
 #include <set>
@@ -52,6 +53,8 @@ private:
 
     std::unique_ptr<QTemporaryDir> checkDir_;   // copies of in/out while the check runs
     bool checking_ = false;
+    quint64 editRevision_ = 0;   // changes made to input, even during background checks
+    quint64 checkRevision_ = 0;  // input revision whose result the thread will report
 
     QString currentPath_;
 };

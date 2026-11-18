@@ -36,9 +36,15 @@ Result run(const std::string& inputPath, const std::string& outputPath,
         step.summary = report.summary;
         result.steps.push_back(step);
         std::cout << "  [check] round " << round << ", after " << pass << ": "
-                  << (report.equivalent ? "equivalent" : "NOT equivalent") << '\n';
+                  << (!report.ran ? "could not check" :
+                      (report.equivalent ? "equivalent" : "NOT equivalent")) << '\n';
         if (report.equivalent) return true;
-
+        if (!report.ran) {
+            // A simulator/assembler failure is inconclusive, not evidence of a
+            // wrong optimization. Propagate the distinct status to GUI and CLI.
+            result.ran = false;
+            result.error = report.summary;
+        }
         result.failure = report;
         std::ifstream in(codePath, std::ios::binary);
         result.failedCode.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -57,6 +63,9 @@ std::string Result::toText() const {
     std::ostringstream out;
     if (!ran) {
         out << error << '\n';
+        if (!steps.empty())
+            out << "  Could not verify after pass '" << steps.back().pass
+                << "' in round " << steps.back().round << '\n';
         return out.str();
     }
     if (!error.empty()) {

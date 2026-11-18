@@ -134,7 +134,10 @@ bool MainWindow::loadFile(const QString& path) {
     input_->setText(QString::fromUtf8(file.readAll()));
     output_->clear();
     log_->clear();
+    check_->clear();
+    passes_->setCheckResult(QString());
     passes_->setSummary(QString());
+    ++editRevision_;
     currentPath_ = path;
     setWindowTitle(tr("RISC-V Assembly Optimizer - %1").arg(QFileInfo(path).fileName()));
     statusBar()->showMessage(tr("Loaded %1").arg(path));
@@ -178,7 +181,10 @@ void MainWindow::copyOutput() {
 
 //old highlights remove when input changed
 void MainWindow::inputEdited() {
+    ++editRevision_;
     input_->clearHighlights();
+    check_->clear();
+    passes_->setCheckResult(QString());
     if (!output_->text().isEmpty()) {
         statusBar()->showMessage(tr("Input changed - press Optimize to refresh the output."));
     }
@@ -187,6 +193,14 @@ void MainWindow::inputEdited() {
 
 //optimising the code 
 void MainWindow::optimize() {
+    // The toolbar shortcut can still invoke this while a verification thread is active.
+    // Never overwrite the displayed code while its previous check is in flight.
+    if (checking_) {
+        statusBar()->showMessage(tr("Equivalence check is in progress; run Optimize again when it finishes."));
+        return;
+    }
+    check_->clear();
+    passes_->setCheckResult(QString());
     QString text = input_->text();
     if (text.trimmed().isEmpty()) {
         statusBar()->showMessage(tr("Nothing to optimize - open a file or paste assembly first."));
@@ -275,10 +289,20 @@ void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& out
 
     // The optimize() temp dir is deleted when optimize() returns: keep our own copies.
     checkDir_ = std::make_unique<QTemporaryDir>();
+    if (!checkDir_->isValid()) {
+        check_->setText(tr("Could not check: failed to create verification temporary directory."));
+        passes_->setCheckResult(tr("Could not check"));
+        return;
+    }
     const QString a = checkDir_->filePath(QStringLiteral("original.s"));
     const QString b = checkDir_->filePath(QStringLiteral("optimized.s"));
-    QFile::copy(inPath, a);
-    QFile::copy(outPath, b);
+    if (!QFile::copy(inPath, a) || !QFile::copy(outPath, b)) {
+        check_->setText(tr("Could not check: failed to copy assembly files for Kites."));
+        passes_->setCheckResult(tr("Could not check"));
+        checkDir_.reset();
+        return;
+    }
+    checkRevision_ = editRevision_;
 
     EquivalenceChecker::Options options;
     options.kitesPath = passes_->kitesPath().toStdString();
@@ -301,10 +325,11 @@ void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& out
         if (eachPass) {
             ::PassManager::Options passOptions;
             const StepVerifier::Result r = StepVerifier::run(original, stepwiseOut, passes, passOptions, options);
-            outcome->ran = r.ran;
+            outcome->ran = r.ran && r.error.empty();
             outcome->equivalent = r.equivalent;
             outcome->text = QString::fromStdString(r.toText());
-            if (!r.ran)                 outcome->summary = QString::fromStdString(r.error);
+            if (!outcome->ran)         outcome->summary = QString::fromStdString(
+                                               r.error.empty() ? r.failure.summary : r.error);
             else if (r.equivalent)      outcome->summary = QStringLiteral("Equivalent after every pass");
             else if (!r.steps.empty())  outcome->summary = QStringLiteral("NOT equivalent after pass '%1' (round %2)")
                                                                .arg(QString::fromStdString(r.steps.back().pass))
@@ -330,6 +355,14 @@ void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& out
 void MainWindow::showCheckResult(const CheckOutcome& report) {
     checking_ = false;
     passes_->setChecking(false);
+    checkDir_.reset();
+    if (checkRevision_ != editRevision_) {
+        check_->setText(tr("Input changed while the Kites check was running. "
+                           "The old result is stale; press Optimize to check the current input."));
+        passes_->setCheckResult(tr("Input changed - recheck required"));
+        statusBar()->showMessage(tr("Verification result is stale; optimize the current input again."));
+        return;
+    }
     check_->setText(report.text);
 
     QString badge;
