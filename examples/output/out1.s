@@ -4,7 +4,6 @@ arr:    .word 3, 5, 7, 9
 res:    .word 0, 0, 0, 0
 
 .text
-.globl main
 
 main:
     # ---- 1. constant folding, copy propagation, CSE, peephole, dead code ----
@@ -42,4 +41,3 @@ loop:
 
 
 done:
-    nop

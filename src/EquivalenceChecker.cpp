@@ -97,10 +97,254 @@ std::string renameDotLabels(std::string text) {
     return text;
 }
 
+// ---------------------------------------------------------------------------------------
+// Extra rewriting for the 5-stage pipelined VMs (rv5-*). See the header for why.
+// ---------------------------------------------------------------------------------------
+
+const char* kEndLabel  = "__asmopt_end";    // last instruction of the run copy: the PC runs past it
+const char* kExitLabel = "__asmopt_exit";   // an exit ecall jumps here
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// Splits "a, b ,c" into {"a","b","c"} (empty pieces dropped).
+std::vector<std::string> splitOperands(const std::string& s) {
+    std::vector<std::string> out;
+    std::string cur;
+    for (char c : s) {
+        if (c == ',') { if (!trim(cur).empty()) out.push_back(trim(cur)); cur.clear(); }
+        else cur += c;
+    }
+    if (!trim(cur).empty()) out.push_back(trim(cur));
+    return out;
+}
+
+bool parseInt(const std::string& s, long long& value) {
+    if (s.empty()) return false;
+    try {
+        size_t used = 0;
+        // stoull handles 0x... and plain decimals; a leading '-' is applied by hand
+        const bool neg = s[0] == '-';
+        const std::string body = neg ? s.substr(1) : s;
+        const unsigned long long u = std::stoull(body, &used, 0);
+        if (used != body.size()) return false;
+        value = neg ? -static_cast<long long>(u) : static_cast<long long>(u);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+// Sign-extends the low 12 bits.
+long long low12(long long v) { return ((v & 0xfff) ^ 0x800) - 0x800; }
+
+// Our own expansion of "li rd, value" for RV64, one real instruction per entry.
+// Kites expands li itself, but as back-to-back dependent instructions (lui -> addiw ->
+// slli ...), which read a stale rd on a VM without hazard detection. Expanding it here
+// lets the NOP padding go between the pieces.
+void expandLi(const std::string& rd, long long v, std::vector<std::string>& out) {
+    if (v >= -2048 && v <= 2047) {
+        out.push_back("addi " + rd + ", zero, " + std::to_string(v));
+        return;
+    }
+    if (v >= INT32_MIN && v <= INT32_MAX) {
+        const long long lo = low12(v);
+        const long long hi20 = ((static_cast<unsigned long long>(v) - static_cast<unsigned long long>(lo)) >> 12) & 0xfffff;
+        out.push_back("lui " + rd + ", " + std::to_string(hi20));
+        if (lo != 0) out.push_back("addiw " + rd + ", " + rd + ", " + std::to_string(lo));
+        return;
+    }
+    const long long lo = low12(v);
+    const long long hi = static_cast<long long>(static_cast<unsigned long long>(v) - static_cast<unsigned long long>(lo)) >> 12;
+    expandLi(rd, hi, out);
+    out.push_back("slli " + rd + ", " + rd + ", 12");
+    if (lo != 0) out.push_back("addi " + rd + ", " + rd + ", " + std::to_string(lo));
+}
+
+// Number of bytes a .string argument takes in Kites (escapes count as one byte, plus the NUL).
+size_t stringBytes(const std::string& quoted) {
+    size_t n = 0;
+    for (size_t i = 1; i + 1 < quoted.size(); i++) {
+        if (quoted[i] == '\\') i++;
+        n++;
+    }
+    return n + 1;
+}
+
+enum class Section { Text, Data };
+
+// Updates 'section' if the code is a section directive. Returns true if it was one.
+bool sectionChange(const std::string& code, Section& section) {
+    if (code.empty() || code[0] != '.') return false;
+    std::istringstream in(code);
+    std::string name, arg;
+    in >> name >> arg;
+    name = lower(name);
+    if (name == ".text") { section = Section::Text; return true; }
+    if (name == ".data" || name == ".bss" || name == ".rodata") { section = Section::Data; return true; }
+    if (name == ".section") {
+        section = lower(arg).rfind(".text", 0) == 0 ? Section::Text : Section::Data;
+        return true;
+    }
+    return false;
+}
+
+// Splits leading "label:" parts off a (comment-free) line. Returns the rest.
+std::string splitLabels(const std::string& code, std::vector<std::string>& labels) {
+    std::string rest = trim(code);
+    while (true) {
+        const size_t colon = rest.find(':');
+        if (colon == std::string::npos || rest.find('"') < colon) break;
+        const std::string name = trim(rest.substr(0, colon));
+        if (name.empty() || name.find_first_of(" \t,") != std::string::npos) break;
+        labels.push_back(name);
+        rest = trim(rest.substr(colon + 1));
+    }
+    return rest;
+}
+
+// Addresses of the .data labels, laid out exactly like Kites' parser does it
+// (assembler/parser.cpp, parseDataDirective): a label is aligned to the directive that
+// follows it, then every value is aligned to its own size.
+std::map<std::string, unsigned long long> dataLabels(const std::vector<std::string>& lines) {
+    static const std::map<std::string, unsigned> alignOf = {
+        {"dword", 8}, {"double", 8}, {"word", 4}, {"float", 4}, {"halfword", 2},
+        {"byte", 1}, {"string", 1}, {"zero", 1},
+    };
+    std::map<std::string, unsigned long long> result;
+    std::vector<std::string> pending;   // labels waiting for their directive
+    unsigned long long index = 0;
+    Section section = Section::Text;
+    auto align = [&](unsigned a) { if (index % a) index += a - index % a; };
+
+    for (const std::string& line : lines) {
+        const std::string code = trim(stripComment(line));
+        if (sectionChange(code, section) || section != Section::Data) continue;
+
+        std::vector<std::string> labels;
+        const std::string rest = splitLabels(code, labels);
+        pending.insert(pending.end(), labels.begin(), labels.end());
+        if (rest.empty() || rest[0] != '.') continue;
+
+        const size_t space = rest.find_first_of(" \t");
+        const std::string name = rest.substr(1, space == std::string::npos ? std::string::npos : space - 1);
+        const std::string args = space == std::string::npos ? "" : trim(rest.substr(space));
+        auto it = alignOf.find(name);
+        if (it == alignOf.end()) continue;
+
+        align(it->second);
+        for (const auto& l : pending) result[l] = index;
+        pending.clear();
+
+        if (name == "string") {
+            static const std::regex str("\"(\\\\.|[^\"\\\\])*\"");
+            for (std::sregex_iterator s(args.begin(), args.end(), str), end; s != end; ++s)
+                index += stringBytes(s->str());
+        } else if (name == "zero") {
+            for (const std::string& a : splitOperands(args)) {
+                long long n = 0;
+                if (parseInt(a, n) && n > 0) index += static_cast<unsigned long long>(n);
+            }
+        } else {
+            for (size_t k = 0; k < splitOperands(args).size(); k++) {
+                align(it->second);
+                index += it->second;
+            }
+        }
+    }
+    return result;
+}
+
+// Rewrites the program for a pipelined VM:
+//   - li / la become our own instruction sequences (la -> absolute address of the data label)
+//   - ecall becomes "if a7 == 10 jump to the exit, otherwise do nothing"
+//   - on a VM without hazard detection, two NOPs follow every instruction
+//   - a tail is added after the last instruction, so the PC runs off the end and Kites stops
+std::vector<std::string> rewriteForPipeline(const std::vector<std::string>& lines, const std::string& vm) {
+    const int pad = hazardPadding(vm);
+    const auto data = dataLabels(lines);
+    const unsigned long long dataStart = std::stoull(kDataStart, nullptr, 16);
+
+    // index of the last line that holds an instruction in a text section
+    int lastInstr = -1;
+    {
+        Section section = Section::Text;
+        for (size_t i = 0; i < lines.size(); i++) {
+            const std::string code = trim(stripComment(lines[i]));
+            if (sectionChange(code, section) || section != Section::Text) continue;
+            std::vector<std::string> labels;
+            const std::string rest = splitLabels(code, labels);
+            if (!rest.empty() && rest[0] != '.') lastInstr = static_cast<int>(i);
+        }
+    }
+
+    std::vector<std::string> out;
+    int ecalls = 0;
+    auto emit = [&](const std::string& instr) {
+        out.push_back("    " + instr);
+        for (int k = 0; k < pad; k++) out.push_back("    nop                       # hazard padding");
+    };
+    auto emitTail = [&] {
+        out.push_back("    # ---- added by the equivalence checker: end of program ----");
+        emit(std::string("j ") + kEndLabel);
+        out.push_back(std::string(kExitLabel) + ":");
+        emit("addi a7, a7, 10");
+        out.push_back(std::string(kEndLabel) + ":");
+        out.push_back("    nop");
+    };
+
+    Section section = Section::Text;
+    for (size_t i = 0; i < lines.size(); i++) {
+        const std::string& line = lines[i];
+        const std::string code = trim(stripComment(line));
+        if (sectionChange(code, section) || section != Section::Text) { out.push_back(line); continue; }
+
+        std::vector<std::string> labels;
+        const std::string rest = splitLabels(code, labels);
+        if (rest.empty() || rest[0] == '.') { out.push_back(line); continue; }
+        for (const auto& l : labels) out.push_back(l + ":");
+
+        const size_t space = rest.find_first_of(" \t");
+        const std::string op = lower(rest.substr(0, space));
+        const std::vector<std::string> args =
+            splitOperands(space == std::string::npos ? "" : rest.substr(space));
+
+        long long value = 0;
+        if (op == "li" && args.size() == 2 && parseInt(args[1], value)) {
+            std::vector<std::string> seq;
+            expandLi(args[0], value, seq);
+            for (const auto& s : seq) emit(s);
+        } else if (op == "la" && args.size() == 2 && data.count(args[1])) {
+            std::vector<std::string> seq;
+            expandLi(args[0], static_cast<long long>(dataStart + data.at(args[1])), seq);
+            for (const auto& s : seq) emit(s);
+        } else if (op == "ecall") {
+            // Kites' rv5 VMs ignore ecall (or reset the whole machine on it), so exit by hand.
+            const std::string skip = "__asmopt_ecall" + std::to_string(++ecalls);
+            emit("addi a7, a7, -10");
+            emit("bnez a7, " + skip);
+            emit(std::string("j ") + kExitLabel);
+            out.push_back(skip + ":");
+            emit("addi a7, a7, 10");
+        } else {
+            emit(rest);
+        }
+
+        if (static_cast<int>(i) == lastInstr) emitTail();
+    }
+    if (lastInstr < 0) emitTail();
+    return out;
+}
+
+}  // namespace
+
 // Adds the start-up stub (see the header) after the first .text line and converts labels
 // and directives for Kites. Without a `_start` / `main` label the program simply starts
-// at its first instruction, so no stub is added.
-std::string prepareForKites(const std::string& text) {
+// at its first instruction, so only the stack pointer is set.
+std::string prepareForKites(const std::string& text, const std::string& vm) {
+    const bool pipelined = isPipelined(vm);
     std::vector<std::string> lines;
     {
         std::istringstream in(renameDotLabels(text));
@@ -124,23 +368,32 @@ std::string prepareForKites(const std::string& text) {
     };
     if (hasStart || hasMain) {   // call the entry and exit when it returns
         stub.push_back(std::string("    jal  ra, ") + (hasStart ? "_start" : "main"));
-        stub.push_back("    li   a7, 10");
-        stub.push_back("    ecall");
-    }
-
-    std::ostringstream out;
-    if (firstText < 0) {             // no .text line: the whole file is code
-        for (const auto& s : stub) out << s << '\n';
-        for (const auto& l : lines) out << l << '\n';
-    } else {
-        for (size_t i = 0; i < lines.size(); i++) {
-            out << lines[i] << '\n';
-            if (static_cast<int>(i) == firstText)
-                for (const auto& s : stub) out << s << '\n';
+        if (pipelined) {
+            stub.push_back(std::string("    j    ") + kEndLabel);   // rv5 VMs ignore ecall
+        } else {
+            stub.push_back("    li   a7, 10");
+            stub.push_back("    ecall");
         }
     }
+
+    std::vector<std::string> all;
+    if (firstText < 0) {             // no .text line: the whole file is code
+        all = stub;
+        all.insert(all.end(), lines.begin(), lines.end());
+    } else {
+        for (size_t i = 0; i < lines.size(); i++) {
+            all.push_back(lines[i]);
+            if (static_cast<int>(i) == firstText) all.insert(all.end(), stub.begin(), stub.end());
+        }
+    }
+    if (pipelined) all = rewriteForPipeline(all, vm);
+
+    std::ostringstream out;
+    for (const auto& l : all) out << l << '\n';
     return out.str();
 }
+
+namespace {
 
 // Pulls every  "key" : "0x..."  pair out of a Kites JSON dump (flat, no nesting needed).
 std::map<std::string, std::string> readHexPairs(const std::string& json) {
@@ -305,7 +558,7 @@ RunResult runOnKites(const std::string& asmPath, const Options& options) {
     {
         const std::string text = readFile(asmPath);
         if (text.empty()) { r.error = "cannot read " + asmPath; fs::remove_all(work, ec); return r; }
-        std::ofstream(program) << prepareForKites(text);
+        std::ofstream(program) << prepareForKites(text, options.vm);
     }
 
     const Process p = runProcess({kites, program.string(), "--vm", options.vm,
@@ -336,11 +589,19 @@ RunResult runOnKites(const std::string& asmPath, const Options& options) {
     return r;
 }
 
-Report check(const std::string& originalPath, const std::string& optimizedPath, const Options& options) {
+bool isPipelined(const std::string& vm) { return vm.rfind("rv5-", 0) == 0; }
+
+int hazardPadding(const std::string& vm) {
+    // rv5-nh-*: no hazard detection unit. Kites runs WB before ID in a cycle, so two
+    // instructions between a write and a read are enough (Kites docs: "2 NOPs").
+    return vm.rfind("rv5-nh-", 0) == 0 ? 2 : 0;
+}
+
+Report compare(const RunResult& original, const std::string& optimizedPath, const Options& options) {
     Report rep;
-    rep.original = runOnKites(originalPath, options);
-    if (!rep.original.ok) {
-        rep.summary = "Could not check: the ORIGINAL program failed on Kites - " + rep.original.error;
+    rep.original = original;
+    if (!original.ok) {
+        rep.summary = "Could not check: the ORIGINAL program failed on Kites - " + original.error;
         return rep;
     }
     rep.ran = true;
@@ -370,11 +631,24 @@ Report check(const std::string& originalPath, const std::string& optimizedPath, 
         }
     }
 
+    if (isPipelined(options.vm)) {
+        rep.notes.push_back("on " + options.vm + " Kites does not run print syscalls: only data memory and a0/a1 "
+                            "are compared, and an ecall with a7 = 10 ends the program");
+        if (hazardPadding(options.vm) > 0)
+            rep.notes.push_back(options.vm + " has no hazard detection: the checker put " +
+                                std::to_string(hazardPadding(options.vm)) +
+                                " NOPs after every instruction (in both programs) so results are not stale");
+    }
+
     rep.equivalent = rep.differences.empty();
     rep.summary = rep.equivalent
         ? "EQUIVALENT: same output, same data memory and same a0/a1 on Kites (" + options.vm + ")"
         : "NOT equivalent: " + std::to_string(rep.differences.size()) + " difference(s) on Kites (" + options.vm + ")";
     return rep;
+}
+
+Report check(const std::string& originalPath, const std::string& optimizedPath, const Options& options) {
+    return compare(runOnKites(originalPath, options), optimizedPath, options);
 }
 
 std::string Report::toText() const {

@@ -28,6 +28,7 @@
 #include "PassPanel.h"
 #include "Optimizer.h"
 #include "../src/EquivalenceChecker.h"
+#include "../src/StepVerifier.h"
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     buildLayout();
@@ -264,11 +265,12 @@ void MainWindow::optimize() {
                             .arg(after - before > 0 ? QStringLiteral("+") : QString())
                             .arg(after - before));
     statusBar()->showMessage(tr("Done - %1 pass(es) run.").arg(static_cast<int>(chosen.size())));
-    if (passes_->evaluateChecked()) startEquivalenceCheck(inPath, outPath);
+    if (passes_->evaluateChecked()) startEquivalenceCheck(inPath, outPath, chosen);
     else passes_->setCheckResult(QString());
 }
 
-void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& outPath) {
+void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& outPath,
+                                       const std::set<std::string>& passes) {
     if (checking_) return;
 
     // The optimize() temp dir is deleted when optimize() returns: keep our own copies.
@@ -284,35 +286,56 @@ void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& out
 
     checking_ = true;
     passes_->setChecking(true);
-    check_->setText(tr("Checking equivalence on Kites (%1)...").arg(passes_->kitesVm()));
+    const bool eachPass = passes_->eachPassChecked() && !passes.empty();
+    check_->setText((eachPass ? tr("Checking every pass on Kites (%1)...") : tr("Checking equivalence on Kites (%1)..."))
+                        .arg(passes_->kitesVm()));
     tabs_->setCurrentWidget(check_);
     statusBar()->showMessage(tr("Checking equivalence on Kites..."));
 
-    auto report = std::make_shared<EquivalenceChecker::Report>();
+    auto outcome = std::make_shared<CheckOutcome>();
     auto clock = std::make_shared<QElapsedTimer>();
     clock->start();
     const std::string original = a.toStdString(), optimized = b.toStdString();
-    QThread* thread = QThread::create([report, original, optimized, options] {
-        *report = EquivalenceChecker::check(original, optimized, options);
+    const std::string stepwiseOut = checkDir_->filePath(QStringLiteral("stepwise.s")).toStdString();
+    QThread* thread = QThread::create([outcome, original, optimized, stepwiseOut, options, passes, eachPass] {
+        if (eachPass) {
+            ::PassManager::Options passOptions;
+            const StepVerifier::Result r = StepVerifier::run(original, stepwiseOut, passes, passOptions, options);
+            outcome->ran = r.ran;
+            outcome->equivalent = r.equivalent;
+            outcome->text = QString::fromStdString(r.toText());
+            if (!r.ran)                 outcome->summary = QString::fromStdString(r.error);
+            else if (r.equivalent)      outcome->summary = QStringLiteral("Equivalent after every pass");
+            else if (!r.steps.empty())  outcome->summary = QStringLiteral("NOT equivalent after pass '%1' (round %2)")
+                                                               .arg(QString::fromStdString(r.steps.back().pass))
+                                                               .arg(r.steps.back().round);
+            else                        outcome->summary = QString::fromStdString(r.error);
+        } else {
+            const EquivalenceChecker::Report report = EquivalenceChecker::check(original, optimized, options);
+            outcome->ran = report.ran;
+            outcome->equivalent = report.equivalent;
+            outcome->text = QString::fromStdString(report.toText());
+            outcome->summary = QString::fromStdString(report.summary);
+        }
     });
-    connect(thread, &QThread::finished, this, [this, thread, report, clock] {
+    connect(thread, &QThread::finished, this, [this, thread, outcome, clock] {
         thread->deleteLater();
         // keep the animation on screen for at least a second so it does not just flicker
         const int wait = std::max<qint64>(0, 1000 - clock->elapsed());
-        QTimer::singleShot(wait, this, [this, report] { showCheckResult(*report); });
+        QTimer::singleShot(wait, this, [this, outcome] { showCheckResult(*outcome); });
     });
     thread->start();
 }
 
-void MainWindow::showCheckResult(const EquivalenceChecker::Report& report) {
+void MainWindow::showCheckResult(const CheckOutcome& report) {
     checking_ = false;
     passes_->setChecking(false);
-    check_->setText(QString::fromStdString(report.toText()));
+    check_->setText(report.text);
 
     QString badge;
     if (!report.ran)            badge = tr("<span style='color:#c08000'><b>? Could not check</b></span>");
     else if (report.equivalent) badge = tr("<span style='color:#2e9a46'><b>&#10003; Equivalent</b></span> (Kites)");
     else                        badge = tr("<span style='color:#d03c3c'><b>&#10007; NOT equivalent</b></span> - see the tab");
     passes_->setCheckResult(badge);
-    statusBar()->showMessage(QString::fromStdString(report.summary));
+    statusBar()->showMessage(report.summary);
 }

@@ -7,6 +7,8 @@
 #include <QMainWindow>
 #include <QString>
 #include <memory>
+#include <set>
+#include <string>
 
 class QTabWidget;
 class CyclesView;
@@ -35,8 +37,11 @@ private slots:
 private:
     void buildLayout();
     void buildActions();
-    void showCheckResult(const EquivalenceChecker::Report& report);   // back on the GUI thread
-    void startEquivalenceCheck(const QString& inPath, const QString& outPath);  // runs in a thread
+    struct CheckOutcome { bool ran = false; bool equivalent = false; QString text, summary; };
+    void showCheckResult(const CheckOutcome& outcome);   // back on the GUI thread
+    // Runs in a thread. With "after every pass" ticked the passes are run again, checked one by one.
+    void startEquivalenceCheck(const QString& inPath, const QString& outPath,
+                               const std::set<std::string>& passes);
 
     PassPanel*  passes_ = nullptr;   // left column
     EditorPane* input_  = nullptr;   // assembly you edit

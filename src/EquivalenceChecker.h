@@ -33,7 +33,27 @@
        ecall
    The run copy also renames ".L" labels and drops directives Kites does not know
    (.globl, .align, ...). Both files get exactly the same changes, so this cannot hide
-   a difference between them. */
+   a difference between them.
+
+   The 5-stage pipelined VMs (rv5-*) need more work, because of how the current Kites
+   handles them (src/processor/rv5s in the Kites sources):
+     - rv5-h-nf, rv5-nh-f, rv5-h-f never call their syscall handler: ecall does nothing,
+       so "li a7, 10; ecall" did not stop the program, it ran back into main and looped
+       until the time-out.
+     - rv5-nh-nf stops on ecall through RequestStop(), which also calls Reset(): every
+       register and the memory are cleared before the dump is written.
+     - rv5-nh-* have no hazard detection: an instruction that reads a register written by
+       one of the two instructions before it gets the old value. This also hits Kites' own
+       li / la expansions (lui -> addiw, auipc -> addi).
+     - none of them print anything for the print syscalls.
+   So for rv5-* the run copy is also rewritten:
+     - the program ends by running off the end of .text (Kites stops once the PC is past
+       the last instruction and the pipeline is empty); the stub jumps there after main.
+     - every ecall becomes "if a7 == 10 jump to the end, else nothing" (a7 is restored).
+     - li and la are expanded by us (la -> absolute address of the .data label, using the
+       same layout rules as Kites' assembler).
+     - on rv5-nh-* two NOPs follow every instruction.
+   Program output is therefore not compared on rv5-*, only data memory and a0/a1. */
 namespace EquivalenceChecker {
 
 struct Options {
@@ -68,8 +88,21 @@ struct Report {
 // Returns "" when not found.
 std::string findKites(const std::string& programDir = "");
 
+// True for the 5-stage pipelined VMs (rv5-*).
+bool isPipelined(const std::string& vm);
+
+// NOPs the checker puts after every instruction on this VM (2 on rv5-nh-*, else 0).
+int hazardPadding(const std::string& vm);
+
+// The copy of the program that is actually given to Kites (see above). Exposed for tests.
+std::string prepareForKites(const std::string& text, const std::string& vm = "rvss");
+
 // Runs one file on Kites.
 RunResult runOnKites(const std::string& asmPath, const Options& options);
+
+// Compares an already finished run of the original with a run of optimizedPath.
+// Lets the original be run once and compared against many versions (one per pass).
+Report compare(const RunResult& original, const std::string& optimizedPath, const Options& options);
 
 // Runs both files and compares them.
 Report check(const std::string& originalPath, const std::string& optimizedPath, const Options& options);

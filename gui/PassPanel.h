@@ -30,6 +30,7 @@ public:
 
     // "Evaluate" section (Kites equivalence check)
     bool    evaluateChecked() const;   // run the Kites check after optimizing
+    bool    eachPassChecked() const;   // ... after every pass, not only on the final code
     QString kitesPath() const;
     QString kitesVm() const;
 
@@ -57,6 +58,7 @@ private:
 
 
     QCheckBox*    evaluate_   = nullptr;
+    QCheckBox*    eachPass_   = nullptr;
     QLineEdit*    kitesPath_  = nullptr;
     QComboBox*    vm_         = nullptr;
     QProgressBar* busyBar_    = nullptr;

@@ -2,8 +2,10 @@
 #define PASSMANAGER_H
 
 
+#include <functional>
 #include <set>
 #include <string>
+#include <vector>
 
 /* Runs the chosen passes over a .s file and keeps repeating the whole sequence
    (unreach -> cpf -> cp -> ecs -> po -> dce -> licm -> lu -> sched) until a round
@@ -13,10 +15,22 @@
    
 namespace PassManager {
 
+// Called after a pass changed the code. 'pass' is the pass key ("cpf", "sched", ...),
+// 'round' counts from 1 and 'codePath' is a file holding the code right after that pass.
+// Return false to stop the whole run (PassManager::run then returns false).
+using AfterPassHook = std::function<bool(const std::string& pass, int round, const std::string& codePath)>;
+
 struct Options {
     std::string header;      // first line of the final file ("" = none)
     int         maxRounds = 10;
+
+    // Optional. When set, every pass is run as its own step (parse -> pass -> write) so
+    // the code can be looked at between passes, e.g. to check it is still equivalent.
+    AfterPassHook afterPass;
 };
+
+// Every pass key in the order a round runs them ("sched" and "schedx" share a slot).
+const std::vector<std::string>& passOrder();
 
 // Returns false and fills 'error' on failure. Progress/changes are printed to std::cout.
 bool run(const std::string& inputPath,

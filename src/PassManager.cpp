@@ -82,9 +82,62 @@ bool readFile(const std::string& path, std::string& text) {
     return true;
 }
 
+// One round run pass by pass: every pass reads the file the previous one wrote, and the
+// hook sees the code after each pass that changed something. Ends in roundOut.
+bool runRoundStepwise(const std::string& inputPath, const std::string& roundOut,
+                      const std::set<std::string>& passes, int round,
+                      const PassManager::AfterPassHook& hook, std::string* error) {
+    const std::string step[2] = { roundOut + ".step0.tmp", roundOut + ".step1.tmp" };
+    auto cleanup = [&] { std::remove(step[0].c_str()); std::remove(step[1].c_str()); };
+
+    std::string current = inputPath, before, after;
+    readFile(inputPath, before);
+    int n = 0;
+    for (const std::string& key : PassManager::passOrder()) {
+        if (key == "schedx") continue;                       // handled together with sched
+        std::set<std::string> only;
+        if (key == "sched") {
+            if (passes.count("sched"))  only.insert("sched");
+            if (passes.count("schedx")) only.insert("schedx");
+        } else if (passes.count(key)) {
+            only.insert(key);
+        }
+        if (only.empty()) continue;
+
+        const std::string& target = step[n++ % 2];
+        if (!runOnce(current, target, only, error)) { cleanup(); return false; }
+        if (!readFile(target, after)) { cleanup(); if (error) *error = "Cannot read back " + target; return false; }
+
+        if (after != before) {
+            const std::string name = only.count("schedx") ? "schedx" : key;
+            if (hook && !hook(name, round, target)) {
+                cleanup();
+                if (error) *error = "stopped after pass '" + name + "' in round " + std::to_string(round);
+                return false;
+            }
+        }
+        before = after;
+        current = target;
+    }
+
+    // Copy the last step (or the unchanged input) to the round's output.
+    std::ofstream out(roundOut, std::ios::binary);
+    out << before;
+    cleanup();
+    if (!out) { if (error) *error = "Cannot write " + roundOut; return false; }
+    return true;
+}
+
 }
 
 namespace PassManager {
+
+const std::vector<std::string>& passOrder() {
+    static const std::vector<std::string> order = {
+        "unreach", "cpf", "cp", "ecs", "po", "dce", "licm", "lu", "sched", "schedx" };
+    return order;
+}
+
 
 bool run(const std::string& inputPath, const std::string& outputPath,
          const std::set<std::string>& passes, const Options& options, std::string* error) {
@@ -108,7 +161,10 @@ bool run(const std::string& inputPath, const std::string& outputPath,
             if (maxRounds > 1) std::cout << "=== Round " << round << " ===\n";
 
             std::string err;
-            if (!runOnce(current, target, passes, &err)) { 
+            const bool ok = options.afterPass && !passes.empty()
+                ? runRoundStepwise(current, target, passes, round, options.afterPass, &err)
+                : runOnce(current, target, passes, &err);
+            if (!ok) { 
                 std::remove(tmp[0].c_str()); std::remove(tmp[1].c_str());
                 return fail(err); 
             }

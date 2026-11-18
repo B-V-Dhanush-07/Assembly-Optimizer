@@ -10,6 +10,7 @@
 | GUI | `cmake` (3.16+) and Qt 5 or Qt 6 (Widgets) |
 | Linux AppImage of the GUI | `podman` (everything else is downloaded or installed inside the container) |
 | Running the optimized output | A RISC-V toolchain and emulator (see [Assembling and running the output](#assembling-and-running-the-output)) |
+| Equivalence check (`--verify`, `--verify-each`) | The Kites simulator CLI, `kites-cli` (a Linux x86-64 build is in `external/`, see [KITES_CLI.md](docs/KITES_CLI.md)) |
 
 ## Build
 
@@ -32,7 +33,7 @@ make clean
 ## Run the CLI
 
 ```
-./dist/asmopt-cli <input.s> <output.s> [passes]
+./dist/asmopt-cli <input.s> <output.s> [passes] [--verify | --verify-each] [--kites PATH] [--vm NAME]
 ```
 
 | Argument | Meaning |
@@ -40,6 +41,10 @@ make clean
 | `input.s` | The assembly file to read |
 | `output.s` | Where to write the result |
 | `passes` | Optional. Which optimizations to run (see below) |
+| `--verify` | After optimizing, run the input and the output on Kites and check they behave the same (see [Checking equivalence with Kites](#checking-equivalence-with-kites)) |
+| `--verify-each` | Check on Kites after **every pass** that changes the code, and stop at the first pass that breaks equivalence |
+| `--kites PATH` | Where `kites-cli` is. Default: `$ASMOPT_KITES`, then next to `asmopt-cli` (and up to 3 folders above it), then `./kites-cli`, `./dist/kites-cli`, then `$PATH` |
+| `--vm NAME` | Kites processor to run on: `rvss` (default), `rv5-nh-nf`, `rv5-h-nf`, `rv5-nh-f`, `rv5-h-f` |
 
 With no `passes` argument, the file is rewritten unchanged. This is a quick round-trip check.
 
@@ -95,6 +100,66 @@ head -40 out.s      # first 40 lines only
 
 While running, each pass prints what it changed (line number, before and after) to the screen.
 
+## Checking equivalence with Kites
+
+The optimizer can check its own result by running the program on the
+[Kites](https://github.com/hghit-harshit/Kites) RISC-V simulator (`kites-cli`). How to get and use `kites-cli` on its own
+is described in [docs/KITES_CLI.md](docs/KITES_CLI.md).
+
+```
+./dist/asmopt-cli in.s out.s all --verify      --kites external/kites-cli             # final code only
+./dist/asmopt-cli in.s out.s all --verify-each --kites external/kites-cli --vm rv5-h-f  # after every pass
+```
+
+**What "equivalent" means.** Both programs must assemble and finish on Kites (no runtime error, no
+time-out after 10 s), and must end with:
+
+- the same program output (the `ecall` print / exit lines; `rvss` only, see below),
+- the same data memory (1 KB from `0x10000000`, where Kites puts `.data`),
+- the same `a0` and `a1`.
+
+Other registers may differ. They are listed as notes, because a pass like `dce` is allowed to change
+registers that are dead when the program ends.
+
+**`--verify` vs `--verify-each`.**
+
+| | `--verify` | `--verify-each` |
+|---|---|---|
+| What is checked | The final output against the input | The code after **every pass that changed it**, in every round, against the input |
+| Kites runs | 2 | 1 + one per changing pass |
+| On failure | Prints the differences, exit code 2, `out.s` is still written | Stops at the first bad pass, prints which pass and round, saves that code as `out.s.broken-<pass>-r<round>.s`, does **not** write `out.s`, exit code 2 |
+
+With `--verify-each` every pass is parsed, run and written on its own, so the checker can see the code
+in between. Because each pass re-reads the previous pass's file, independent instructions can come out
+in a slightly different order than in a normal run (the instructions themselves are the same).
+In the GUI, tick **Check equivalence with Kites** and, for the per-pass check, **... after every pass**.
+
+**Exit codes** with `--verify` / `--verify-each`: `0` equivalent, `1` optimizer error,
+`2` not equivalent or the check could not run (for example `kites-cli` not found).
+
+**How the program is prepared for Kites.** Kites starts at the first instruction with every register
+at 0, and only knows a few directives. So the checker runs a copy of each program with:
+
+- a start-up stub: `sp` is set to `0x7ffffff0`, then `main` (or `_start`) is called, and the
+  program exits when it returns,
+- `.L` labels renamed (Kites does not accept a leading dot) and unknown directives (`.globl`,
+  `.align`, ...) dropped; `.half`, `.asciz`, `.space`, `.quad` become their Kites names.
+
+Both programs get exactly the same changes, so this cannot hide a difference between them.
+
+**The pipelined VMs (`rv5-*`).** These did not work in the first version of the checker: the run
+hung until the time-out. The cause is in the current Kites pipeline code (`src/processor/rv5s/`):
+
+| Problem in Kites | Effect | What the checker does now |
+|---|---|---|
+| `rv5-h-nf`, `rv5-nh-f`, `rv5-h-f` never call their syscall handler | `ecall` does nothing, so `li a7, 10; ecall` did not stop the program: it ran back into `main` and looped until the time-out | The program ends by running off the end of `.text` (Kites stops when the PC is past the last instruction and the pipeline is empty). After `main` returns, the stub jumps to a label on the last instruction |
+| `rv5-nh-nf` stops on `ecall` through `RequestStop()`, which also calls `Reset()` | All registers and memory are cleared before they are dumped | Every `ecall` becomes "if `a7` is 10, jump to the end; otherwise do nothing" (`a7` is restored) |
+| `rv5-nh-*` have no hazard detection | An instruction that reads a register written by one of the 2 instructions before it gets the old value. This includes Kites' own `li`/`la` expansions (`lui`→`addiw`, `auipc`→`addi`) | 2 `nop`s after every instruction, and `li`/`la` are expanded by the checker (`la` becomes the absolute address of the `.data` label, laid out the same way as the Kites assembler does) |
+| No print syscalls in the pipelines | Nothing is printed | Program output is not compared on `rv5-*`, only data memory and `a0`/`a1` |
+
+The report adds a note when any of this applies. This is a work-around on our side; the Kites code
+itself is unchanged.
+
 ## Run the GUI
 
 ```
@@ -102,6 +167,10 @@ While running, each pass prints what it changed (line number, before and after) 
 ```
 
 The optional `file.s` is opened on start. In the window you can tick the passes you want (the same ones as the CLI), run them, and compare the original with the optimized code.
+
+The **Evaluate** box runs the Kites equivalence check after Optimize: tick **Check equivalence with Kites**,
+choose the `kites-cli` path and the VM, and optionally **... after every pass**. The check runs in the
+background and the result is shown in the **Equivalence check** tab.
 
 ## Build the GUI as a Linux AppImage
 
@@ -237,6 +306,8 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `main.cpp` | Command-line entry point |
 | `src/` | Core library: parser, basic blocks, CFG, dominance, liveness, optimization passes, assembly writer |
 | `src/PassManager.*` | Runs the passes in order and repeats them until the code stops changing (used by CLI and GUI) |
+| `src/EquivalenceChecker.*`, `src/StepVerifier.*` | Check the result on the Kites simulator: at the end, or after every pass |
+| `external/kites-cli` | The Kites simulator CLI used by the equivalence check (Linux x86-64) |
 | `src/AssemblyLines/` | Line and instruction classes (one per RISC-V instruction format) |
 | `src/Assm2Execfile/` | Script to assemble, link and run the output |
 | `gui/` | Qt GUI |
@@ -263,7 +334,9 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 
 | File | What it does |
 |------|--------------|
-| `PassManager.h/.cpp` | Runs the chosen passes in a fixed order and repeats the whole sequence until the code stops changing (max 10 rounds). Used by both the CLI and the GUI. |
+| `PassManager.h/.cpp` | Runs the chosen passes in a fixed order and repeats the whole sequence until the code stops changing (max 10 rounds). Used by both the CLI and the GUI. With an `afterPass` hook set, it runs every pass as its own step and calls the hook with the code after each pass that changed something. |
+| `EquivalenceChecker.h/.cpp` | Runs a `.s` file on `kites-cli` and compares two runs (program output, data memory, `a0`/`a1`). Prepares the copy given to Kites: start-up stub, label and directive fixes, and for the `rv5-*` VMs the `ecall`, `li`/`la` and hazard-padding rewrites (`--verify`). |
+| `StepVerifier.h/.cpp` | Runs the original on Kites once, then the passes one at a time through the pass manager hook, and compares the code after every changing pass with the original. Stops at the first pass that breaks equivalence (`--verify-each`). |
 | `Parser.h/.cpp` | Reads the `.s` file line by line and sorts each line into a comment, directive, label or instruction. It also notes whether the file uses `x5`-style or `t0`-style register names. |
 | `AssemblyWriter.h/.cpp` | Writes the optimized program back to a `.s` file. Instructions come from the CFG; comments, directives and data labels come from the original lines and are put back in the right places. |
 
@@ -369,10 +442,11 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 | Folder | What it holds |
 |--------|---------------|
 | `examples/input/`, `examples/output/` | A sample program and an example of its optimized result. |
-| `docs/` | The project scope document. |
+| `docs/` | The project scope document, the implementation report, and [KITES_CLI.md](docs/KITES_CLI.md) (how to use `kites-cli`). |
+| `external/` | `kites-cli`, the simulator used by the equivalence check. |
 | `dist/` | The built programs (`asmopt-cli`, `asmopt-gui`) and the AppImage. |
 
 ## Notes
 
-- Always check `out.s` against your input before relying on it.
+- Always check `out.s` against your input before relying on it. `--verify` / `--verify-each` do this on Kites for you.
 - Passes run in a fixed order regardless of how you list them on the command line, and the whole sequence repeats until nothing changes.
