@@ -1,4 +1,4 @@
-// Usage: asmopt-cli <input.s> <output.s> [passes] [--verify] [--kites PATH] [--vm NAME] [--cycles] [--regs STYLE]
+// Usage: asmopt-cli <input.s> <output.s> [passes] [--verify] [--kites PATH] [--vm NAME]
 //   passes = comma list of: unreach,cpf,cp,ecs,po,dce,licm,lu,sched,schedx   (default: none = plain round trip)
 //   "all" runs every pass in roadmap order, and the whole sequence repeats until the code stops changing.
 //   sched  = instruction scheduling inside basic blocks
@@ -17,7 +17,7 @@
 
 static void usage(const char* prog) {
     std::cerr << "Usage: " << prog << " <input.s> <output.s> [unreach,cpf,cp,ecs,po,dce,licm,lu,sched,schedx | all]\n"
-                 "           [--verify] [--kites PATH] [--vm NAME] [--cycles] \n";
+                 "           [--verify] [--kites PATH] [--vm NAME]\n";
 }
 
 
@@ -25,13 +25,12 @@ int main(int argc, char* argv[]) {
     if (argc < 3) { usage(argv[0]); return 1; }
 
     std::string passList;
-    bool verify = false, cycles = false;
+    bool verify = false;
     EquivalenceChecker::Options checkOptions;
 
     for (int i = 3; i < argc; i++) {
         const std::string arg = argv[i];
         if (arg == "--verify")                       verify = true;
-        else if (arg == "--cycles")                  cycles = true;
         else if (arg == "--kites" && i + 1 < argc)   checkOptions.kitesPath = argv[++i];
         else if (arg == "--vm" && i + 1 < argc)      checkOptions.vm = argv[++i];
         else if (!arg.empty() && arg[0] != '-' && passList.empty()) passList = arg;
@@ -64,8 +63,9 @@ int main(int argc, char* argv[]) {
         std::cerr << "Error: " << e.what() << '\n';
         return 1;
     }
-    int status =0;
-     if (verify) {
+
+    int status = 0;
+    if (verify) {
         if (checkOptions.kitesPath.empty()) {
             const std::string here = std::filesystem::absolute(argv[0]).parent_path().string();
             checkOptions.kitesPath = EquivalenceChecker::findKites(here);
