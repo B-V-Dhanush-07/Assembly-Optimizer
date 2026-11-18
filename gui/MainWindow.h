@@ -6,6 +6,13 @@
 
 #include <QMainWindow>
 #include <QString>
+#include <memory>
+
+class QTabWidget;
+class CyclesView;
+namespace EquivalenceChecker { struct Report; }
+class QTemporaryDir;
+
 
 class EditorPane;
 class PassPanel;
@@ -15,6 +22,7 @@ class MainWindow : public QMainWindow {
 
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
     bool loadFile(const QString& path);
 
 private slots:
@@ -27,11 +35,18 @@ private slots:
 private:
     void buildLayout();
     void buildActions();
+    void showCheckResult(const EquivalenceChecker::Report& report);   // back on the GUI thread
+    void startEquivalenceCheck(const QString& inPath, const QString& outPath);  // runs in a thread
 
     PassPanel*  passes_ = nullptr;   // left column
     EditorPane* input_  = nullptr;   // assembly you edit
     EditorPane* output_ = nullptr;   // optimized assembly
     EditorPane* log_    = nullptr;   // what each pass did
+    EditorPane* check_  = nullptr;   // Kites equivalence report
+    QTabWidget* tabs_   = nullptr;   // holds the three panes above
+
+    std::unique_ptr<QTemporaryDir> checkDir_;   // copies of in/out while the check runs
+    bool checking_ = false;
 
     QString currentPath_;
 };

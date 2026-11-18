@@ -1,13 +1,20 @@
 #include "PassPanel.h"
 
 #include <QCheckBox>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QFileDialog>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
+#include <QProgressBar>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "Optimizer.h"
+#include "../src/EquivalenceChecker.h"
 
 PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     auto* group = new QGroupBox(tr("Passes"));
@@ -40,9 +47,9 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     groupLayout->addLayout(buttons);
 
     //optimize button,summary,legned
-    auto* runBtn = new QPushButton(tr("Optimize  (Ctrl+R)"));
-    runBtn->setMinimumHeight(36);
-    connect(runBtn, &QPushButton::clicked, this, &PassPanel::optimizeRequested);
+    runBtn_ = new QPushButton(tr("Optimize  (Ctrl+R)"));
+    runBtn_->setMinimumHeight(36);
+    connect(runBtn_, &QPushButton::clicked, this, &PassPanel::optimizeRequested);
 
     summary_ = new QLabel;
     summary_->setWordWrap(true);
@@ -54,12 +61,66 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(group);
-    layout->addWidget(runBtn);
+    layout->addWidget(buildEvaluateBox());
+    layout->addWidget(runBtn_);
     layout->addWidget(summary_);
     layout->addWidget(legend);
     layout->addStretch(1);
 
     setMinimumWidth(200);   // can be dragged wider; the splitter in MainWindow sets the start width
+}
+
+
+// "Evaluate" box: equivalence check with Kites + cycle count, and the busy animation.
+QWidget* PassPanel::buildEvaluateBox() {
+    auto* box = new QGroupBox(tr("Evaluate"));
+    auto* v = new QVBoxLayout(box);
+
+    evaluate_ = new QCheckBox(tr("Check equivalence with Kites"));
+    evaluate_->setToolTip(tr("After optimizing, run the original and the optimized program on the Kites "
+                             "simulator (kites-cli) and compare output, data memory and a0/a1."));
+
+    kitesPath_ = new QLineEdit(QString::fromStdString(
+        EquivalenceChecker::findKites(QCoreApplication::applicationDirPath().toStdString())));
+    kitesPath_->setPlaceholderText(tr("external/kites-cli"));
+    auto* browse = new QPushButton(tr("..."));
+    browse->setFixedWidth(32);
+    connect(browse, &QPushButton::clicked, this, &PassPanel::browseKites);
+    auto* pathRow = new QHBoxLayout;
+    pathRow->addWidget(kitesPath_);
+    pathRow->addWidget(browse);
+
+    vm_ = new QComboBox;
+    vm_->addItems({"rvss", "rv5-nh-nf", "rv5-h-nf", "rv5-nh-f", "rv5-h-f"});
+    vm_->setToolTip(tr("Kites processor: single cycle (rvss) or 5-stage with/without hazard unit and forwarding.\n"
+                       "Note: in the current Kites CLI the rv5-* VMs hang at the first instruction, use rvss."));
+
+    // Busy indicator: an endless progress bar plus a spinner in the text.
+    busyBar_ = new QProgressBar;
+    busyBar_->setRange(0, 0);
+    busyBar_->setMaximumHeight(10);
+    busyBar_->setTextVisible(false);
+    busyBar_->hide();
+    checkLabel_ = new QLabel;
+    checkLabel_->setWordWrap(true);
+    spinTimer_ = new QTimer(this);
+    spinTimer_->setInterval(120);
+    connect(spinTimer_, &QTimer::timeout, this, &PassPanel::animate);
+
+    auto enableKites = [this](bool on) { kitesPath_->setEnabled(on); vm_->setEnabled(on); };
+    connect(evaluate_, &QCheckBox::toggled, this, enableKites);
+    enableKites(false);
+
+    v->addWidget(evaluate_);
+    v->addWidget(new QLabel(tr("kites-cli:")));
+    v->addLayout(pathRow);
+    auto* vmRow = new QHBoxLayout;
+    vmRow->addWidget(new QLabel(tr("VM:")));
+    vmRow->addWidget(vm_, 1);
+    v->addLayout(vmRow);
+    v->addWidget(busyBar_);
+    v->addWidget(checkLabel_);
+    return box;
 }
 
 std::set<std::string> PassPanel::chosenPasses() const {
@@ -71,6 +132,34 @@ std::set<std::string> PassPanel::chosenPasses() const {
 }
 
 void PassPanel::setSummary(const QString& richText) { summary_->setText(richText); }
+
+bool    PassPanel::evaluateChecked() const { return evaluate_->isChecked(); }
+QString PassPanel::kitesPath() const       { return kitesPath_->text().trimmed(); }
+QString PassPanel::kitesVm() const         { return vm_->currentText(); }
+
+void PassPanel::browseKites() {
+    const QString path="external/kites-cli";//hardcoded the path for now 
+    // path = QFileDialog::getOpenFileName(this, tr("Find kites-cli"), kitesPath_->text());
+    if (!path.isEmpty()) kitesPath_->setText(path);
+}
+
+void PassPanel::setChecking(bool busy) {
+    runBtn_->setEnabled(!busy);
+    busyBar_->setVisible(busy);
+    if (busy) { spinFrame_ = 0; animate(); spinTimer_->start(); }
+    else      { spinTimer_->stop(); }
+}
+
+void PassPanel::setCheckResult(const QString& richText) { checkLabel_->setText(richText); }
+
+// One frame of the "Checking equivalence" spinner.
+void PassPanel::animate() {
+    static const char* frames[] = {"|", "/", "-", "\\"};
+    const QString dots = QString(".").repeated(spinFrame_ % 4);
+    checkLabel_->setText(tr("<b>%1</b> Checking equivalence on Kites%2")
+                             .arg(QString::fromLatin1(frames[spinFrame_ % 4]), dots));
+    spinFrame_++;
+}
 
 void PassPanel::selectAll() {
     const std::vector<Optimizer::PassInfo>& passes = Optimizer::passes();

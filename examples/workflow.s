@@ -54,4 +54,3 @@ unreachable:                 # nothing jumps here: removed
     li   a1, 456
 
 done:
-    ret

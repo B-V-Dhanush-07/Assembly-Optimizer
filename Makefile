@@ -24,7 +24,7 @@ TEST_BIN := $(TEST_SRC:tests/%.cpp=build/tests/%)
 
 .PHONY: all cli gui appimage tests clean
 
-all: cli
+all: cli gui appimage
 
 cli: main.cpp $(OBJ)
 	@mkdir -p dist

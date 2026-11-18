@@ -1,8 +1,12 @@
 #include "MainWindow.h"
 
+#include <algorithm>
+#include <memory>
+
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -15,12 +19,15 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <QThread>
+#include <QTimer>
 #include <QToolBar>
 
 #include "DiffUtil.h"
 #include "EditorPane.h"
 #include "PassPanel.h"
 #include "Optimizer.h"
+#include "../src/EquivalenceChecker.h"
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     buildLayout();
@@ -31,6 +38,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 }
 
 
+MainWindow::~MainWindow() = default;
+
+
 //build's all 4 pane's and splitters
 void MainWindow::buildLayout() {
     passes_ = new PassPanel;
@@ -39,6 +49,8 @@ void MainWindow::buildLayout() {
     output_ = new EditorPane(tr("Optimized output"), true,
                              tr("The optimized assembly appears here after you press Optimize."));
     log_    = new EditorPane(tr("Pass log"), true, QString());
+    check_  = new EditorPane(tr("Equivalence check (Kites)"), true,
+                             tr("Tick \"Check equivalence with Kites\" and press Optimize."));
 
     connect(passes_, &PassPanel::optimizeRequested, this, &MainWindow::optimize);
     connect(input_,  &EditorPane::textEdited,       this, &MainWindow::inputEdited);
@@ -51,7 +63,10 @@ void MainWindow::buildLayout() {
     //splitter b/w input,output panes and pass log panes
     auto* vertical = new QSplitter(Qt::Vertical);
     vertical->addWidget(editors);
-    vertical->addWidget(log_);
+    tabs_ = new QTabWidget;
+    tabs_->addTab(log_,    tr("Pass log"));
+    tabs_->addTab(check_,  tr("Equivalence check"));
+    vertical->addWidget(tabs_);
     vertical->setStretchFactor(0, 4);
     vertical->setStretchFactor(1, 1);
 
@@ -249,4 +264,55 @@ void MainWindow::optimize() {
                             .arg(after - before > 0 ? QStringLiteral("+") : QString())
                             .arg(after - before));
     statusBar()->showMessage(tr("Done - %1 pass(es) run.").arg(static_cast<int>(chosen.size())));
+    if (passes_->evaluateChecked()) startEquivalenceCheck(inPath, outPath);
+    else passes_->setCheckResult(QString());
+}
+
+void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& outPath) {
+    if (checking_) return;
+
+    // The optimize() temp dir is deleted when optimize() returns: keep our own copies.
+    checkDir_ = std::make_unique<QTemporaryDir>();
+    const QString a = checkDir_->filePath(QStringLiteral("original.s"));
+    const QString b = checkDir_->filePath(QStringLiteral("optimized.s"));
+    QFile::copy(inPath, a);
+    QFile::copy(outPath, b);
+
+    EquivalenceChecker::Options options;
+    options.kitesPath = passes_->kitesPath().toStdString();
+    options.vm        = passes_->kitesVm().toStdString();
+
+    checking_ = true;
+    passes_->setChecking(true);
+    check_->setText(tr("Checking equivalence on Kites (%1)...").arg(passes_->kitesVm()));
+    tabs_->setCurrentWidget(check_);
+    statusBar()->showMessage(tr("Checking equivalence on Kites..."));
+
+    auto report = std::make_shared<EquivalenceChecker::Report>();
+    auto clock = std::make_shared<QElapsedTimer>();
+    clock->start();
+    const std::string original = a.toStdString(), optimized = b.toStdString();
+    QThread* thread = QThread::create([report, original, optimized, options] {
+        *report = EquivalenceChecker::check(original, optimized, options);
+    });
+    connect(thread, &QThread::finished, this, [this, thread, report, clock] {
+        thread->deleteLater();
+        // keep the animation on screen for at least a second so it does not just flicker
+        const int wait = std::max<qint64>(0, 1000 - clock->elapsed());
+        QTimer::singleShot(wait, this, [this, report] { showCheckResult(*report); });
+    });
+    thread->start();
+}
+
+void MainWindow::showCheckResult(const EquivalenceChecker::Report& report) {
+    checking_ = false;
+    passes_->setChecking(false);
+    check_->setText(QString::fromStdString(report.toText()));
+
+    QString badge;
+    if (!report.ran)            badge = tr("<span style='color:#c08000'><b>? Could not check</b></span>");
+    else if (report.equivalent) badge = tr("<span style='color:#2e9a46'><b>&#10003; Equivalent</b></span> (Kites)");
+    else                        badge = tr("<span style='color:#d03c3c'><b>&#10007; NOT equivalent</b></span> - see the tab");
+    passes_->setCheckResult(badge);
+    statusBar()->showMessage(QString::fromStdString(report.summary));
 }
