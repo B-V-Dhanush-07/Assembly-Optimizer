@@ -1,39 +1,6 @@
-// =====================================================================
-// test_NLD.cpp  -  test driver for Natural_Loopdetection
-//
-// What it does
-//   1. Parses Assembly_NLD.s, builds basic blocks, the CFG and the
-//      dominance information (same front end as Loop_Invariant_Motion).
-//   2. Runs Natural_Loopdetection::detect().
-//   3. Compares the result with the "# EXPECT_LOOP" / "# EXPECT_NO_LOOP"
-//      lines written in the assembly file (blocks are named by label).
-//   4. Cross-checks the detector against an independent brute-force
-//      oracle that does not use DominanceBuilder:
-//        - u dominates v  <=>  v is unreachable from the entry once u is removed
-//        - back edge      =   CFG edge n->h where h dominates n
-//        - natural loop   =   h plus every reachable block that can reach a
-//                             back-edge source without passing through h
-//   5. Checks structural properties of every reported loop and that
-//      calling detect() again gives the same answer.
-//
-// Build (from tests/test_NLD, adjust the file list if you add sources):
-//   SRC=../../src
-//   g++ -std=c++17 -I$SRC test_NLD.cpp \
-//       $SRC/Natural_Loopdetection.cpp $SRC/Dominance.cpp $SRC/DominanceBuilder.cpp \
-//       $SRC/DepthFirstSearch.cpp $SRC/ExtendedBasicBlock.cpp \
-//       $SRC/BasicBlock.cpp $SRC/BasicBlockBuilder.cpp $SRC/ControlFlowGraph.cpp \
-//       $SRC/Parser.cpp $SRC/AssemblyLine.cpp \
-//       $SRC/AssemblyLines/*.cpp $SRC/AssemblyLines/Instruction/*.cpp \
-//       -o test_nld
-//
-// Run:   ./test_nld [Assembly_NLD.s] > Output.txt
-// Exit code is 0 when every check passes, 1 otherwise.
-// =====================================================================
-
 #include <algorithm>
-#include <cstddef>
+#include <exception>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
 #include <map>
 #include <set>
@@ -44,130 +11,116 @@
 
 #include "../../src/Parser.h"
 #include "../../src/BasicBlockBuilder.h"
+#include "../../src/BasicBlock.h"
 #include "../../src/ControlFlowGraph.h"
 #include "../../src/DominanceBuilder.h"
 #include "../../src/Natural_Loopdetection.h"
+#include "../../src/AssemblyLines/Label.h"
 
-namespace {
+// Expected loops are written in the assembly file (blocks are named by label):
+//   # EXPECT_LOOP header=<l> blocks=<l1,l2,..> backedges=<src>><header>,..
+//   # EXPECT_NO_LOOP blocks=<l1,l2,..>      (these blocks belong to no loop)
 
-using NameSet  = std::set<std::string>;
-using EdgeName = std::pair<std::string, std::string>;      // source -> header
-using EdgeSet  = std::set<EdgeName>;
+using NameSet = std::set<std::string>;
+using EdgeSet = std::set<std::pair<std::string, std::string>>;
+using BlockPtrSet = std::set<BasicBlock*>;
+using EdgePtrSet = std::set<std::pair<BasicBlock*, BasicBlock*>>;
 
-// ---------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------
-std::string trim(const std::string& s) {
-    const std::size_t a = s.find_first_not_of(" \t\r\n");
-    if (a == std::string::npos) return "";
-    const std::size_t b = s.find_last_not_of(" \t\r\n");
-    return s.substr(a, b - a + 1);
+static int failures = 0;
+
+static void check(bool condition, const std::string& message) {
+    if (!condition) {
+        std::cerr << "FAILED: " << message << '\n';
+        ++failures;
+    }
 }
 
-std::vector<std::string> split(const std::string& s, char sep) {
+static std::string trim(const std::string& s) {
+    const size_t a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return "";
+    return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
+}
+
+static std::vector<std::string> split(const std::string& s, char sep) {
     std::vector<std::string> out;
     std::stringstream ss(s);
-    std::string item;
-    while (std::getline(ss, item, sep)) {
+    for (std::string item; std::getline(ss, item, sep);) {
         item = trim(item);
         if (!item.empty()) out.push_back(item);
     }
     return out;
 }
 
-std::string join(const NameSet& s) {
+static std::string join(const NameSet& s) {
     std::string r;
-    for (const std::string& x : s) r += (r.empty() ? "" : ", ") + x;
-    return r.empty() ? "(none)" : r;
+    for (const std::string& x : s) r += (r.empty() ? "" : " ") + x;
+    return r.empty() ? "-" : r;
 }
 
-std::string join(const EdgeSet& s) {
+static std::string join(const EdgeSet& s) {
     std::string r;
-    for (const EdgeName& e : s) r += (r.empty() ? "" : ", ") + e.first + " -> " + e.second;
-    return r.empty() ? "(none)" : r;
+    for (const auto& e : s) r += (r.empty() ? "" : ", ") + e.first + " -> " + e.second;
+    return r.empty() ? "-" : r;
 }
 
-int g_pass = 0;
-int g_fail = 0;
-
-void check(bool ok, const std::string& name, const std::string& detail = "") {
-    (ok ? g_pass : g_fail)++;
-    std::cout << (ok ? "  [PASS] " : "  [FAIL] ") << name;
-    if (!detail.empty()) std::cout << "\n           " << detail;
-    std::cout << '\n';
-}
-
-void heading(const std::string& title) {
-    std::cout << "\n" << std::string(70, '=') << "\n" << title << "\n"
-              << std::string(70, '=') << "\n";
-}
-
-// ---------------------------------------------------------------------
-// Expectations written in the .s file
-// ---------------------------------------------------------------------
 struct ExpectedLoop {
-    int      line = 0;
     std::string header;
-    NameSet  blocks;
-    EdgeSet  backEdges;
+    NameSet blocks;
+    EdgeSet backEdges;
 };
 
 struct Expectations {
     std::vector<ExpectedLoop> loops;
-    NameSet                   noLoopBlocks;
+    NameSet noLoopBlocks;
 };
 
-// Value of "key=..." in a list of "key=value" tokens.
-std::string valueOf(const std::vector<std::string>& tokens, const std::string& key) {
+static std::string valueOf(const std::vector<std::string>& tokens, const std::string& key) {
     for (const std::string& t : tokens)
         if (t.rfind(key + "=", 0) == 0) return t.substr(key.size() + 1);
     return "";
 }
 
-Expectations loadExpectations(const std::string& path) {
+static Expectations loadExpectations(const std::string& path) {
     Expectations ex;
     std::ifstream in(path);
-    std::string line;
-    int lineNo = 0;
-
-    while (std::getline(in, line)) {
-        ++lineNo;
+    for (std::string line; std::getline(in, line);) {
         line = trim(line);
         if (line.empty() || line[0] != '#') continue;
-
-        const std::string body = trim(line.substr(1));
-        std::istringstream ss(body);
+        std::istringstream ss(trim(line.substr(1)));
         std::string keyword;
         ss >> keyword;
-
         std::vector<std::string> tokens;
-        std::string tok;
-        while (ss >> tok) tokens.push_back(tok);
+        for (std::string t; ss >> t;) tokens.push_back(t);
 
         if (keyword == "EXPECT_LOOP") {
             ExpectedLoop l;
-            l.line   = lineNo;
             l.header = valueOf(tokens, "header");
             for (const std::string& b : split(valueOf(tokens, "blocks"), ',')) l.blocks.insert(b);
             for (const std::string& e : split(valueOf(tokens, "backedges"), ',')) {
-                const std::size_t gt = e.find('>');
+                const size_t gt = e.find('>');
                 if (gt != std::string::npos) l.backEdges.insert({e.substr(0, gt), e.substr(gt + 1)});
             }
             ex.loops.push_back(l);
-        }
-        else if (keyword == "EXPECT_NO_LOOP") {
+        } else if (keyword == "EXPECT_NO_LOOP") {
             for (const std::string& b : split(valueOf(tokens, "blocks"), ',')) ex.noLoopBlocks.insert(b);
         }
     }
     return ex;
 }
 
-// ---------------------------------------------------------------------
-// Brute-force oracle (independent of DominanceBuilder)
-// ---------------------------------------------------------------------
-using BlockPtrSet = std::set<BasicBlock*>;
+static std::string blockName(const BasicBlock* block) {
+    return block->getLabels().empty() ? "B" + std::to_string(block->getId())
+                                      : block->getLabels().front()->getName();
+}
 
-BlockPtrSet reachableFrom(BasicBlock* entry, BasicBlock* removed) {
+// ---------------------------------------------------------------------------
+// Reference, written separately from the pass and without DominanceBuilder:
+//   h dominates n  <=>  n is not reachable from the entry once h is removed
+//   back edge      =    CFG edge n -> h where h dominates n
+//   natural loop   =    h plus every reachable block that reaches a back-edge
+//                       source without passing through h
+// ---------------------------------------------------------------------------
+static BlockPtrSet reachableFrom(BasicBlock* entry, BasicBlock* removed) {
     BlockPtrSet seen;
     if (entry == nullptr || entry == removed) return seen;
     std::vector<BasicBlock*> work{entry};
@@ -176,356 +129,223 @@ BlockPtrSet reachableFrom(BasicBlock* entry, BasicBlock* removed) {
         BasicBlock* b = work.back();
         work.pop_back();
         for (BasicBlock* s : b->getSuccessors()) {
-            if (s == removed) continue;
-            if (seen.insert(s).second) work.push_back(s);
+            if (s != removed && seen.insert(s).second) work.push_back(s);
         }
     }
     return seen;
 }
 
-struct OracleLoop {
+struct ReferenceLoop {
     BlockPtrSet blocks;
-    std::set<std::pair<BasicBlock*, BasicBlock*>> backEdges;
+    EdgePtrSet backEdges;
 };
 
-struct Oracle {
+struct Reference {
     BlockPtrSet reachable;
-    std::map<BasicBlock*, BlockPtrSet> dominatedBy;               // n -> every block dominating n
-    std::set<std::pair<BasicBlock*, BasicBlock*>> backEdges;
-    std::map<BasicBlock*, OracleLoop> loops;                      // header -> loop
+    std::map<BasicBlock*, BlockPtrSet> dominatedBy;      // n -> blocks dominating n
+    EdgePtrSet backEdges;
+    std::map<BasicBlock*, ReferenceLoop> loops;          // header -> loop
 };
 
-Oracle buildOracle(const std::vector<BasicBlock*>& blocks, BasicBlock* entry) {
-    Oracle o;
-    o.reachable = reachableFrom(entry, nullptr);
+static Reference buildReference(const std::vector<BasicBlock*>& blocks, BasicBlock* entry) {
+    Reference r;
+    r.reachable = reachableFrom(entry, nullptr);
 
-    for (BasicBlock* v : o.reachable) {                           // candidate dominator
+    for (BasicBlock* v : r.reachable) {
         const BlockPtrSet without = reachableFrom(entry, v);
-        for (BasicBlock* n : o.reachable) {
-            if (n == v || without.count(n) == 0) o.dominatedBy[n].insert(v);
+        for (BasicBlock* n : r.reachable) {
+            if (n == v || without.count(n) == 0) r.dominatedBy[n].insert(v);
         }
     }
 
     for (BasicBlock* n : blocks) {
-        if (!o.reachable.count(n)) continue;
+        if (!r.reachable.count(n)) continue;
         for (BasicBlock* s : n->getSuccessors()) {
-            if (o.reachable.count(s) && o.dominatedBy[n].count(s)) o.backEdges.insert({n, s});
+            if (r.reachable.count(s) && r.dominatedBy[n].count(s)) r.backEdges.insert({n, s});
         }
     }
 
-    for (const auto& e : o.backEdges) {
-        BasicBlock* source = e.first;
-        BasicBlock* header = e.second;
-        OracleLoop& loop = o.loops[header];
+    for (const auto& e : r.backEdges) {
+        ReferenceLoop& loop = r.loops[e.second];
         loop.backEdges.insert(e);
-        loop.blocks.insert(header);
-        loop.blocks.insert(source);
+        loop.blocks.insert(e.second);
+        loop.blocks.insert(e.first);
 
-        std::vector<BasicBlock*> work{source};
+        std::vector<BasicBlock*> work{e.first};
         while (!work.empty()) {
             BasicBlock* cur = work.back();
             work.pop_back();
-            if (cur == header) continue;
+            if (cur == e.second) continue;
             for (BasicBlock* p : cur->getPredecessors()) {
-                if (!o.reachable.count(p)) continue;              // dead code is not part of a loop
-                if (loop.blocks.insert(p).second) work.push_back(p);
+                if (r.reachable.count(p) && loop.blocks.insert(p).second) work.push_back(p);
             }
         }
     }
-    return o;
+    return r;
 }
 
-}   // namespace
+int main(int argc, char* argv[]) {
+    const std::string defaultPath = "tests/test_NLD/Assembly_NLD.s";
+    const bool usingDefault = (argc <= 1);
+    const std::string filePath = usingDefault ? defaultPath : argv[1];
 
-// =====================================================================
-int main(int argc, char** argv) {
-    const std::string path = (argc > 1) ? argv[1] : "Assembly_NLD.s";
-
-    std::cout << "Natural Loop Detection test\n";
-    std::cout << "Input file: " << path << "\n";
-
-    {
-        std::ifstream probe(path);
-        if (!probe) {
-            std::cerr << "Cannot open " << path << " (run from tests/test_NLD or pass the path)\n";
-            return 2;
-        }
-    }
-
-    const Expectations expect = loadExpectations(path);
-
-    // ---------------- front end ---------------------------------------
-    Parser parser;
     try {
-        parser.parse(path);
-    } catch (const std::exception& e) {
-        std::cerr << "Parse failed: " << e.what() << '\n';
-        return 2;
-    }
+        std::cout << "Input assembly: " << filePath << '\n';
 
-    BasicBlockBuilder builder(parser.getLines());
-    builder.build();
+        Parser parser;
+        parser.parse(filePath);
 
-    ControlFlowGraph cfg(builder.getBlocks());
-    cfg.build();
+        BasicBlockBuilder blockBuilder(parser.getLines());
+        blockBuilder.build();
 
-    DominanceBuilder domBuilder(cfg);
-    domBuilder.build();
+        ControlFlowGraph cfg(blockBuilder.getBlocks());
+        cfg.build();
 
-    Natural_Loopdetection detector(cfg, domBuilder.getDominances());
-    detector.detect();
+        DominanceBuilder dominanceBuilder(cfg);
+        dominanceBuilder.build();
 
-    const std::vector<BasicBlock*>& blocks = cfg.getBlocks();
-    BasicBlock* entry = cfg.getEntry();
+        Natural_Loopdetection detector(cfg, dominanceBuilder.getDominances());
+        detector.detect();
 
-    // block -> name (first label, else B<id>)
-    std::map<BasicBlock*, std::string> nameOf;
-    for (BasicBlock* b : blocks) {
-        nameOf[b] = b->getLabels().empty() ? "B" + std::to_string(b->getId())
-                                           : b->getLabels().front()->getName();
-    }
-    auto N = [&](BasicBlock* b) { return b == nullptr ? std::string("(null)") : nameOf[b]; };
+        const std::vector<BasicBlock*> blocks = cfg.getBlocks();
+        BasicBlock* entry = cfg.getEntry();
 
-    auto namesOf = [&](const BlockSet& s) { NameSet r; for (BasicBlock* b : s) r.insert(N(b)); return r; };
-    auto namesOfP = [&](const BlockPtrSet& s) { NameSet r; for (BasicBlock* b : s) r.insert(N(b)); return r; };
-
-    std::map<BasicBlock*, Dominance*> domOf;
-    for (Dominance* d : domBuilder.getDominances()) domOf[d->getBlock()] = d;
-
-    // ---------------- 1. CFG ------------------------------------------
-    heading("1. CFG and dominators");
-    std::cout << "Blocks: " << blocks.size() << "   entry: " << N(entry) << "\n\n";
-    for (BasicBlock* b : blocks) {
-        NameSet succ, pred;
-        for (BasicBlock* s : b->getSuccessors())   succ.insert(N(s));
-        for (BasicBlock* p : b->getPredecessors()) pred.insert(N(p));
-        std::cout << std::left << std::setw(14) << N(b) << std::right
-                  << " succ: " << join(succ) << '\n'
-                  << std::setw(15) << "" << "pred: " << join(pred) << '\n';
-        Dominance* d = domOf.count(b) ? domOf[b] : nullptr;
-        if (d == nullptr || d->getDominators().empty()) {
-            std::cout << std::setw(15) << "" << "(unreachable: no dominators)\n";
-        } else {
-            std::cout << std::setw(15) << "" << "idom: " << (d->getIdom() ? N(d->getIdom()) : "-")
-                      << "   dom: " << join(namesOf(d->getDominators())) << '\n';
-        }
-    }
-
-    // ---------------- 2. detector output ------------------------------
-    heading("2. Detector output");
-    std::cout << "Back edges (" << detector.getBackEdges().size() << "):\n";
-    for (const BackEdge& e : detector.getBackEdges())
-        std::cout << "  " << N(e.source) << " -> " << N(e.header) << '\n';
-
-    std::cout << "\nNatural loops (" << detector.getLoops().size() << "):\n";
-    for (const NaturalLoop& l : detector.getLoops()) {
-        EdgeSet es;
-        for (const BackEdge& e : l.backEdges) es.insert({N(e.source), N(e.header)});
-        std::cout << "  header " << N(l.header) << "  (" << l.blocks.size() << " blocks)\n"
-                  << "    blocks   : " << join(namesOf(l.blocks)) << '\n'
-                  << "    backedges: " << join(es) << '\n';
-    }
-
-    // ---------------- 3. tags in the .s file --------------------------
-    heading("3. Loops expected by the tags in the .s file");
-
-    std::map<std::string, const NaturalLoop*> byHeader;
-    for (const NaturalLoop& l : detector.getLoops()) byHeader[N(l.header)] = &l;
-
-    for (const ExpectedLoop& e : expect.loops) {
-        const std::string title = "loop at " + e.header + " (line " + std::to_string(e.line) + ")";
-        auto it = byHeader.find(e.header);
-        if (it == byHeader.end()) {
-            check(false, title, "no loop with this header was reported");
-            continue;
-        }
-        const NaturalLoop& l = *it->second;
-        EdgeSet gotEdges;
-        for (const BackEdge& be : l.backEdges) gotEdges.insert({N(be.source), N(be.header)});
-        const NameSet gotBlocks = namesOf(l.blocks);
-
-        std::string detail;
-        if (gotBlocks != e.blocks)
-            detail += "blocks:    expected {" + join(e.blocks) + "}\n           got      {" + join(gotBlocks) + "}\n           ";
-        if (gotEdges != e.backEdges)
-            detail += "backedges: expected {" + join(e.backEdges) + "}\n           got      {" + join(gotEdges) + "}";
-        check(detail.empty(), title, trim(detail));
-    }
-
-    {
-        NameSet extra;
-        std::set<std::string> expectedHeaders;
-        for (const ExpectedLoop& e : expect.loops) expectedHeaders.insert(e.header);
-        for (const NaturalLoop& l : detector.getLoops())
-            if (!expectedHeaders.count(N(l.header))) extra.insert(N(l.header));
-
-        check(extra.empty(), "no loop was reported that the file does not expect",
-              extra.empty() ? "" : "unexpected headers: " + join(extra));
-        check(detector.getLoops().size() == expect.loops.size(),
-              "number of loops equals number of EXPECT_LOOP lines",
-              "reported " + std::to_string(detector.getLoops().size()) +
-              ", expected " + std::to_string(expect.loops.size()));
-
-        std::size_t expectedEdges = 0;
-        for (const ExpectedLoop& e : expect.loops) expectedEdges += e.backEdges.size();
-        check(detector.getBackEdges().size() == expectedEdges, "total number of back edges",
-              "reported " + std::to_string(detector.getBackEdges().size()) +
-              ", expected " + std::to_string(expectedEdges));
-    }
-
-    {
-        NameSet inLoop;
-        for (const NaturalLoop& l : detector.getLoops())
-            for (BasicBlock* b : l.blocks) inLoop.insert(N(b));
-
-        NameSet bad, unknown;
-        for (const std::string& n : expect.noLoopBlocks) {
-            if (inLoop.count(n)) bad.insert(n);
-            bool exists = false;
-            for (BasicBlock* b : blocks) if (N(b) == n) exists = true;
-            if (!exists) unknown.insert(n);
-        }
-        check(unknown.empty(), "EXPECT_NO_LOOP names refer to real blocks",
-              unknown.empty() ? "" : "unknown: " + join(unknown));
-        check(bad.empty(), "blocks marked EXPECT_NO_LOOP belong to no loop",
-              bad.empty() ? "" : "wrongly inside a loop: " + join(bad));
-    }
-
-    // ---------------- 4. oracle ---------------------------------------
-    heading("4. Cross-check against a brute-force oracle");
-    {
-        const Oracle o = buildOracle(blocks, entry);
-
-        std::set<std::pair<BasicBlock*, BasicBlock*>> gotEdges;
-        for (const BackEdge& e : detector.getBackEdges()) gotEdges.insert({e.source, e.header});
-
-        auto edgeNames = [&](const std::set<std::pair<BasicBlock*, BasicBlock*>>& s) {
+        auto names = [&](const BlockSet& s) {
+            NameSet r;
+            for (BasicBlock* b : s) r.insert(blockName(b));
+            return r;
+        };
+        auto edgeNames = [&](const std::vector<BackEdge>& v) {
             EdgeSet r;
-            for (const auto& e : s) r.insert({N(e.first), N(e.second)});
+            for (const BackEdge& e : v) r.insert({blockName(e.source), blockName(e.header)});
             return r;
         };
 
-        check(gotEdges == o.backEdges, "back edges == edges n->h where h dominates n",
-              gotEdges == o.backEdges ? "" : "detector: " + join(edgeNames(gotEdges)) +
-                                             "\n           oracle  : " + join(edgeNames(o.backEdges)));
-
-        check(detector.getLoops().size() == o.loops.size(), "one loop per distinct header",
-              "detector " + std::to_string(detector.getLoops().size()) +
-              ", oracle " + std::to_string(o.loops.size()));
-
+        std::cout << "\n========== NATURAL LOOP DETECTION TEST ==========\n";
+        std::cout << "Basic blocks: " << blocks.size() << "   back edges: " << detector.getBackEdges().size()
+                  << "   natural loops: " << detector.getLoops().size() << '\n';
+        std::cout << "\nNatural loops:\n";
         for (const NaturalLoop& l : detector.getLoops()) {
-            auto it = o.loops.find(l.header);
-            if (it == o.loops.end()) {
-                check(false, "loop " + N(l.header) + " matches the oracle", "oracle has no loop for this header");
+            std::cout << "  " << blockName(l.header) << ": " << join(names(l.blocks)) << "   (back edge: "
+                      << join(edgeNames(l.backEdges)) << ")\n";
+        }
+        if (detector.getLoops().empty()) std::cout << "  -\n";
+
+        // 1. Exactly the loops listed in the file.
+        const Expectations expect = loadExpectations(filePath);
+        std::map<std::string, const NaturalLoop*> byHeader;
+        for (const NaturalLoop& l : detector.getLoops()) byHeader[blockName(l.header)] = &l;
+
+        for (const ExpectedLoop& e : expect.loops) {
+            auto it = byHeader.find(e.header);
+            if (it == byHeader.end()) {
+                check(false, "loop " + e.header + " was not found");
                 continue;
             }
-            BlockPtrSet got(l.blocks.begin(), l.blocks.end());
-            const bool same = (got == it->second.blocks);
-            std::string detail;
-            if (!same) {
-                NameSet missing, extra;
-                for (BasicBlock* b : it->second.blocks) if (!got.count(b)) missing.insert(N(b));
-                for (BasicBlock* b : got) if (!it->second.blocks.count(b)) extra.insert(N(b));
-                detail = "missing from detector: {" + join(missing) + "}   extra in detector: {" + join(extra) + "}";
-            }
-            check(same, "loop " + N(l.header) + " has exactly the oracle's blocks", detail);
+            const NaturalLoop& l = *it->second;
+            check(names(l.blocks) == e.blocks, "loop " + e.header + " has blocks {" + join(names(l.blocks)) +
+                                                   "}, expected {" + join(e.blocks) + "}");
+            check(edgeNames(l.backEdges) == e.backEdges, "loop " + e.header + " has back edges {" +
+                                                             join(edgeNames(l.backEdges)) + "}, expected {" +
+                                                             join(e.backEdges) + "}");
         }
-    }
+        {
+            std::set<std::string> expectedHeaders;
+            for (const ExpectedLoop& e : expect.loops) expectedHeaders.insert(e.header);
+            for (const NaturalLoop& l : detector.getLoops()) {
+                check(expectedHeaders.count(blockName(l.header)) == 1,
+                      "unexpected loop with header " + blockName(l.header));
+            }
+            NameSet inLoop;
+            for (const NaturalLoop& l : detector.getLoops())
+                for (BasicBlock* b : l.blocks) inLoop.insert(blockName(b));
+            for (const std::string& n : expect.noLoopBlocks)
+                check(inLoop.count(n) == 0, "block " + n + " must not belong to any loop");
+        }
 
-    // ---------------- 5. structural properties -------------------------
-    heading("5. Properties of every reported loop");
-    {
-        const Oracle o = buildOracle(blocks, entry);
-        bool headerIn = true, srcIn = true, domAll = true, closed = true, reachableOnly = true;
-        bool edgesReal = true, edgeDom = true, distinct = true, sumOk = true;
-        std::string why;
+        // 2. Against the reference.
+        const Reference ref = buildReference(blocks, entry);
+        {
+            EdgePtrSet got;
+            for (const BackEdge& e : detector.getBackEdges()) got.insert({e.source, e.header});
+            check(got == ref.backEdges, "back edges differ from 'edge n -> h where h dominates n'");
+            check(detector.getLoops().size() == ref.loops.size(), "the number of loops differs from the reference");
 
-        std::set<BasicBlock*> headers;
-        std::size_t edgeSum = 0;
-
-        for (const NaturalLoop& l : detector.getLoops()) {
-            if (!headers.insert(l.header).second) { distinct = false; why += " dup-header:" + N(l.header); }
-            if (!l.blocks.count(l.header)) { headerIn = false; why += " header-missing:" + N(l.header); }
-            edgeSum += l.backEdges.size();
-
-            for (const BackEdge& e : l.backEdges) {
-                if (e.header != l.header) { edgeDom = false; why += " wrong-header-edge:" + N(e.source); }
-                if (!l.blocks.count(e.source)) { srcIn = false; why += " source-outside:" + N(e.source); }
-                const auto& succ = e.source->getSuccessors();
-                if (std::find(succ.begin(), succ.end(), e.header) == succ.end()) {
-                    edgesReal = false; why += " no-cfg-edge:" + N(e.source);
+            for (const NaturalLoop& l : detector.getLoops()) {
+                auto it = ref.loops.find(l.header);
+                if (it == ref.loops.end()) {
+                    check(false, "loop " + blockName(l.header) + " is not in the reference");
+                    continue;
                 }
-                auto d = o.dominatedBy.find(e.source);
-                if (d == o.dominatedBy.end() || !d->second.count(e.header)) {
-                    edgeDom = false; why += " header-not-dominating-source:" + N(e.source);
+                const BlockPtrSet got2(l.blocks.begin(), l.blocks.end());
+                if (got2 != it->second.blocks) {
+                    NameSet extra, missing;
+                    for (BasicBlock* b : got2) if (!it->second.blocks.count(b)) extra.insert(blockName(b));
+                    for (BasicBlock* b : it->second.blocks) if (!got2.count(b)) missing.insert(blockName(b));
+                    check(false, "loop " + blockName(l.header) + ": extra blocks {" + join(extra) +
+                                     "}, missing blocks {" + join(missing) + "}");
                 }
             }
+        }
 
-            for (BasicBlock* b : l.blocks) {
-                if (!o.reachable.count(b)) { reachableOnly = false; why += " unreachable-in-loop:" + N(b); continue; }
-                auto d = o.dominatedBy.find(b);
-                if (d == o.dominatedBy.end() || !d->second.count(l.header)) {
-                    domAll = false; why += " not-dominated:" + N(b) + "@" + N(l.header);
+        // 3. Properties of every loop.
+        {
+            std::set<BasicBlock*> headers;
+            size_t edgeSum = 0;
+            for (const NaturalLoop& l : detector.getLoops()) {
+                const std::string h = blockName(l.header);
+                check(headers.insert(l.header).second, "header " + h + " appears in two loops (must be merged)");
+                check(l.blocks.count(l.header) == 1, "loop " + h + " does not contain its header");
+                edgeSum += l.backEdges.size();
+
+                for (const BackEdge& e : l.backEdges) {
+                    check(e.header == l.header, "loop " + h + " lists a back edge to another header");
+                    check(l.blocks.count(e.source) == 1, "loop " + h + ": back-edge source " + blockName(e.source) + " is outside");
+                    const auto& succ = e.source->getSuccessors();
+                    check(std::find(succ.begin(), succ.end(), e.header) != succ.end(),
+                          "loop " + h + ": back edge from " + blockName(e.source) + " is not a CFG edge");
                 }
-                if (b == l.header) continue;
-                for (BasicBlock* p : b->getPredecessors()) {
-                    if (o.reachable.count(p) && !l.blocks.count(p)) {
-                        closed = false; why += " pred-outside:" + N(p) + "->" + N(b);
+                for (BasicBlock* b : l.blocks) {
+                    check(ref.reachable.count(b) == 1, "loop " + h + " contains unreachable block " + blockName(b));
+                    auto d = ref.dominatedBy.find(b);
+                    check(d != ref.dominatedBy.end() && d->second.count(l.header) == 1,
+                          "loop " + h + ": the header does not dominate " + blockName(b));
+                    if (b == l.header) continue;
+                    for (BasicBlock* p : b->getPredecessors()) {
+                        check(!ref.reachable.count(p) || l.blocks.count(p) == 1,
+                              "loop " + h + ": " + blockName(b) + " can be entered from outside (" + blockName(p) + ")");
                     }
                 }
             }
+            check(edgeSum == detector.getBackEdges().size(), "the loops' back edges do not add up to getBackEdges()");
         }
-        if (edgeSum != detector.getBackEdges().size()) { sumOk = false; why += " edge-count-mismatch"; }
 
-        check(distinct,       "each header appears in exactly one loop (shared headers merged)");
-        check(headerIn,       "every loop contains its header");
-        check(srcIn,          "every back-edge source is inside its loop");
-        check(edgesReal,      "every back edge is a real CFG edge");
-        check(edgeDom,        "every back edge target dominates its source");
-        check(domAll,         "the header dominates every block of its loop");
-        check(closed,         "every non-header block has all its (reachable) predecessors inside the loop");
-        check(reachableOnly,  "no unreachable block is part of a loop");
-        check(sumOk,          "loops' back edges add up to getBackEdges()");
-        if (!why.empty()) std::cout << "           details:" << why << '\n';
+        // 4. Calling detect() again gives the same answer.
+        {
+            const size_t loops = detector.getLoops().size();
+            const size_t edges = detector.getBackEdges().size();
+            std::map<std::string, NameSet> first;
+            for (const NaturalLoop& l : detector.getLoops()) first[blockName(l.header)] = names(l.blocks);
+            detector.detect();
+            std::map<std::string, NameSet> second;
+            for (const NaturalLoop& l : detector.getLoops()) second[blockName(l.header)] = names(l.blocks);
+            check(detector.getLoops().size() == loops && detector.getBackEdges().size() == edges && first == second,
+                  "a second detect() call gave a different result");
+        }
+
+        if (usingDefault) std::cout << "\nExpected loops checked for the default input (" << expect.loops.size() << " loops).\n";
+
+        std::cout << '\n';
+        if (failures == 0) {
+            std::cout << "All natural-loop-detection checks passed.\n";
+        } else {
+            std::cerr << failures << " natural-loop-detection check(s) failed.\n";
+        }
+        std::cout << "\n====== NATURAL LOOP DETECTION TEST COMPLETED ======\n";
+    } catch (const std::exception& e) {
+        std::cerr << "Natural loop detection test failed: " << e.what() << '\n';
+        return 1;
     }
 
-    // ---------------- 6. idempotence -----------------------------------
-    heading("6. detect() can be called again");
-    {
-        auto snapshot = [&]() {
-            std::map<std::string, std::pair<NameSet, EdgeSet>> s;
-            for (const NaturalLoop& l : detector.getLoops()) {
-                EdgeSet es;
-                for (const BackEdge& e : l.backEdges) es.insert({N(e.source), N(e.header)});
-                s[N(l.header)] = {namesOf(l.blocks), es};
-            }
-            return s;
-        };
-        const auto first = snapshot();
-        const std::size_t firstEdges = detector.getBackEdges().size();
-        detector.detect();
-        check(snapshot() == first, "second detect() gives the same loops");
-        check(detector.getBackEdges().size() == firstEdges, "second detect() gives the same back edges (no duplicates)");
-    }
-
-    // ---------------- 7. summary ---------------------------------------
-    heading("7. Summary");
-    std::size_t maxBlocks = 0, nested = 0;
-    for (const NaturalLoop& l : detector.getLoops()) {
-        maxBlocks = std::max(maxBlocks, l.blocks.size());
-        for (const NaturalLoop& o : detector.getLoops())
-            if (&o != &l && o.blocks.size() < l.blocks.size() &&
-                std::includes(l.blocks.begin(), l.blocks.end(), o.blocks.begin(), o.blocks.end(), BlockIdLess()))
-                { ++nested; break; }
-    }
-    std::cout << "Basic blocks     : " << blocks.size() << '\n';
-    std::cout << "Back edges       : " << detector.getBackEdges().size() << '\n';
-    std::cout << "Natural loops    : " << detector.getLoops().size() << '\n';
-    std::cout << "Loops with an inner loop: " << nested << '\n';
-    std::cout << "Largest loop     : " << maxBlocks << " blocks\n";
-    std::cout << "Checks passed    : " << g_pass << '\n';
-    std::cout << "Checks failed    : " << g_fail << '\n';
-    std::cout << (g_fail == 0 ? "\nRESULT: ALL TESTS PASSED\n" : "\nRESULT: SOME TESTS FAILED\n");
-
-    return g_fail == 0 ? 0 : 1;
+    return failures == 0 ? 0 : 1;
 }

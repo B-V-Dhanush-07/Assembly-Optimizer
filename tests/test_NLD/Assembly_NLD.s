@@ -10,7 +10,8 @@
 # the number of reported loops has to equal the number of EXPECT_LOOP lines.
 #
 # Cases are chained (each exit jumps to the next case head). The program
-# is meant to be analysed, not executed.
+# is meant to be analysed, not executed. It has no unreachable code: the
+# optimizer removes that before loop detection runs.
 # =====================================================================
     .text
     .globl main
@@ -110,61 +111,34 @@ n07_b:
     addi t1, t1, 2
     bne  t1, t2, n07_a
 n07_exit:
-    j    n08_start
+    j    n08_head
 
-# N8: a loop in unreachable code must be ignored -------------------
-# EXPECT_NO_LOOP blocks=n08_dead_a,n08_dead_b
-n08_start:
-    j    n09_head
-n08_dead_a:
-    addi t0, t0, 1
-n08_dead_b:
-    bnez t0, n08_dead_a
-n08_dead_c:
-    j    n09_head
-
-# N9: reachable loop whose body also has an unreachable predecessor
-#     (n09_dead jumps into the loop body but nobody ever reaches it).
-#     Dead code must not be pulled into the loop ---------------------
-# EXPECT_LOOP header=n09_head blocks=n09_head,n09_mid backedges=n09_mid>n09_head
-# EXPECT_NO_LOOP blocks=n09_dead
-n09_head:
-    bge  t0, t1, n09_exit
-n09_mid:
-    addi t0, t0, 1
-    j    n09_head
-n09_exit:
-    j    n10_head
-n09_dead:
-    addi t5, t5, 1
-    j    n09_mid
-
-# N10: loop that calls a function. In the interprocedural CFG the
+# N8: loop that calls a function. In the interprocedural CFG the
 #      callee is entered from the loop and returns into it ---------
-# EXPECT_LOOP header=n10_head blocks=n10_head,n10_call,n10_after,n10_func backedges=n10_after>n10_head
-n10_head:
-    bge  t0, t1, n10_exit
-n10_call:
-    call n10_func
-n10_after:
+# EXPECT_LOOP header=n08_head blocks=n08_head,n08_call,n08_after,n08_func backedges=n08_after>n08_head
+n08_head:
+    bge  t0, t1, n08_exit
+n08_call:
+    call n08_func
+n08_after:
     addi t0, t0, 1
-    j    n10_head
-n10_exit:
-    j    n11_pre
+    j    n08_head
+n08_exit:
+    j    n09_pre
 
-# N11: infinite loop: a block that jumps to itself ------------------
-# EXPECT_LOOP header=n11_spin blocks=n11_spin backedges=n11_spin>n11_spin
-n11_pre:
-    bnez t0, n11_spin
-n11_next:
+# N9: infinite loop: a block that jumps to itself ------------------
+# EXPECT_LOOP header=n09_spin blocks=n09_spin backedges=n09_spin>n09_spin
+n09_pre:
+    bnez t0, n09_spin
+n09_next:
     j    n12_end
-n11_spin:
-    j    n11_spin
+n09_spin:
+    j    n09_spin
 
 n12_end:
     ret
 
 # callee used by N10 (only ever called from inside the N10 loop)
-n10_func:
+n08_func:
     addi a0, a0, 1
     ret

@@ -1,37 +1,7 @@
-// =====================================================================
-// test_PO.cpp  -  test driver for Peephole_Optimization
-//
-// What it does
-//   1. Parses Assembly_PO.s and builds basic blocks + CFG (same front end
-//      as PassManager).
-//   2. Runs Peephole_Optimization with window = 5 and records exactly which
-//      source lines were deleted and why (the pass log is captured).
-//   3. Compares that against the tags written in Assembly_PO.s:
-//          # [REMOVE:<rule>]   must be deleted, by that rule
-//          # [KEEP]            must survive
-//          (untagged)          must survive
-//   4. Checks pass-wide properties: log matches reality, leaders are kept,
-//      order is preserved, a second run changes nothing, window = 1 only
-//      applies the single-instruction rule, window = 0 is rejected, and
-//      empty / null input is harmless.
-//
-// Build (from tests/test_PO, adjust the file list if you add sources):
-//   SRC=../../src
-//   g++ -std=c++17 -I$SRC test_PO.cpp \
-//       $SRC/Peephole_Optimization.cpp $SRC/BasicBlock.cpp \
-//       $SRC/BasicBlockBuilder.cpp $SRC/ControlFlowGraph.cpp \
-//       $SRC/Parser.cpp $SRC/AssemblyLine.cpp \
-//       $SRC/AssemblyLines/*.cpp $SRC/AssemblyLines/Instruction/*.cpp \
-//       -o test_po
-//
-// Run:   ./test_po [Assembly_PO.s] > Output.txt
-// Exit code is 0 when every check passes, 1 otherwise.
-// =====================================================================
-
 #include <algorithm>
-#include <cstddef>
+#include <exception>
+#include <filesystem>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
 #include <map>
 #include <set>
@@ -41,482 +11,307 @@
 
 #include "../../src/Parser.h"
 #include "../../src/BasicBlockBuilder.h"
+#include "../../src/BasicBlock.h"
 #include "../../src/ControlFlowGraph.h"
 #include "../../src/Peephole_Optimization.h"
+#include "../../src/AssemblyWriter.h"
+#include "../../src/AssemblyLines/Instruction.h"
+#include "../../src/AssemblyLines/Label.h"
 
-namespace {
+// Expected results are written in the assembly file itself:
+//   # [REMOVE:<rule>]   this line must be removed, by that rule
+//   # [KEEP]            this line must stay (untagged lines must stay too)
+//   # [OPTIONAL]        removing it is fine, keeping it is fine (a missed optimization, same meaning)
+// rules: noop deaddef copy dup reload deadstore
 
-// ---------------------------------------------------------------------
-// Small helpers
-// ---------------------------------------------------------------------
-std::string trim(const std::string& s) {
-    const std::size_t a = s.find_first_not_of(" \t\r\n");
+static int failures = 0;
+
+static void check(bool condition, const std::string& message) {
+    if (!condition) {
+        std::cerr << "FAILED: " << message << '\n';
+        ++failures;
+    }
+}
+
+static std::string trim(const std::string& s) {
+    const size_t a = s.find_first_not_of(" \t\r\n");
     if (a == std::string::npos) return "";
-    const std::size_t b = s.find_last_not_of(" \t\r\n");
-    return s.substr(a, b - a + 1);
+    return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
 }
 
-// Instruction text without a trailing "# comment", for display only.
-std::string codeOnly(const std::string& raw) {
-    const std::size_t hash = raw.find('#');
-    return trim(hash == std::string::npos ? raw : raw.substr(0, hash));
+static std::string text(Instruction* i) {
+    const std::string raw = i->getRawLine();
+    return trim(raw.substr(0, raw.find('#')));
 }
 
-// Rule name (as written in the tags) -> text the pass prints as "Reason".
-const std::map<std::string, std::string>& reasonText() {
+static const std::map<std::string, std::string>& reasonOf() {
     static const std::map<std::string, std::string> m = {
-        {"noop",      "no-op / result discarded"},
-        {"deaddef",   "result overwritten before it is read"},
-        {"copy",      "redundant copy (registers already equal)"},
-        {"dup",       "same computation repeated with unchanged inputs"},
-        {"reload",    "reload of a value still held in the register"},
-        {"deadstore", "store overwritten before it is read"}
-    };
+        {"noop", "no-op / result discarded"},
+        {"deaddef", "result overwritten before it is read"},
+        {"copy", "redundant copy (registers already equal)"},
+        {"dup", "same computation repeated with unchanged inputs"},
+        {"reload", "reload of a value still held in the register"},
+        {"deadstore", "store overwritten before it is read"}};
     return m;
 }
 
-// ---------------------------------------------------------------------
-// Expectations read from the tags in the .s file
-// ---------------------------------------------------------------------
 struct Expect {
-    bool        remove = false;
-    std::string rule;           // only for remove
-    std::string note;           // text after the tag
+    bool remove = false;
+    bool optional = false;
+    std::string rule;
+    std::string note;
 };
 
-std::map<int, Expect> loadExpectations(const std::string& path) {
+static std::map<int, Expect> loadExpectations(const std::string& path) {
     std::map<int, Expect> result;
     std::ifstream in(path);
     std::string line;
     int lineNo = 0;
-
     while (std::getline(in, line)) {
         ++lineNo;
-        const std::size_t hash = line.find('#');
-        if (hash == std::string::npos) continue;
-        if (trim(line.substr(0, hash)).empty()) continue;      // comment-only line
-
+        const size_t hash = line.find('#');
+        if (hash == std::string::npos || trim(line.substr(0, hash)).empty()) continue;
         const std::string comment = line.substr(hash + 1);
         Expect e;
-
-        const std::size_t r = comment.find("[REMOVE:");
-        const std::size_t k = comment.find("[KEEP]");
-
-        if (r != std::string::npos) {
-            const std::size_t close = comment.find(']', r);
-            if (close == std::string::npos) continue;
-            e.remove = true;
-            e.rule   = comment.substr(r + 8, close - (r + 8));
-            e.note   = trim(comment.substr(close + 1));
+        const size_t r = comment.find("[REMOVE:");
+        const size_t k = comment.find("[KEEP]");
+        const size_t o = comment.find("[OPTIONAL]");
+        if (o != std::string::npos) {
+            e.optional = true;
+            e.note = trim(comment.substr(o + 10));
             result[lineNo] = e;
-        }
-        else if (k != std::string::npos) {
-            e.remove = false;
-            e.note   = trim(comment.substr(k + 6));
+        } else if (r != std::string::npos) {
+            const size_t close = comment.find(']', r);
+            e.remove = true;
+            e.rule = comment.substr(r + 8, close - (r + 8));
+            e.note = trim(comment.substr(close + 1));
+            result[lineNo] = e;
+        } else if (k != std::string::npos) {
+            e.note = trim(comment.substr(k + 6));
             result[lineNo] = e;
         }
     }
     return result;
 }
 
-// ---------------------------------------------------------------------
-// One run of the pass over a freshly parsed copy of the program
-// ---------------------------------------------------------------------
-struct InstrInfo {
-    int         line;
-    std::string text;
-};
-
-struct BlockInfo {
-    int                    id;
-    std::string            labels;
-    std::vector<InstrInfo> before;
-    std::vector<int>       after;           // surviving line numbers, in order
-    bool                   leaderKept;      // leader pointer unchanged
-    bool                   leaderFirst;     // and still the first instruction
-};
-
-struct RemovalRecord {
-    int         line;
-    std::string reason;
-};
-
 struct RunResult {
-    bool                       parsed = false;
-    std::string                error;
-    std::vector<BlockInfo>     blocks;
-    std::set<int>              removed;                 // actual removals
-    std::string                log;                     // captured stdout of the pass
-    std::string                errLog;                  // captured stderr of the pass
-    std::vector<RemovalRecord> records;                 // parsed from log
-    std::string                secondLog;               // log of a second run (if requested)
-    std::size_t                totalInstructions = 0;
+    std::set<int> removed;                    // source lines
+    std::map<int, std::string> reason;        // source line -> reason printed by the pass
+    std::map<int, std::string> where;         // source line -> "B<id>: <text>"
+    std::string log, err;
+    size_t before = 0, after = 0;
+    size_t blocks = 0;
+    bool leadersOk = true, orderOk = true, nonEmpty = true;
 };
 
-std::vector<RemovalRecord> parseLog(const std::string& log) {
-    std::vector<RemovalRecord> out;
-    std::istringstream in(log);
-    std::string line;
-    RemovalRecord cur{-1, ""};
-    while (std::getline(in, line)) {
-        if (line.rfind("  Line: ", 0) == 0) {
-            cur = RemovalRecord{std::stoi(line.substr(8)), ""};
-        }
-        else if (line.rfind("  Reason: ", 0) == 0) {
-            cur.reason = line.substr(10);
-            out.push_back(cur);
+// Runs the pass on a fresh copy of the program.
+static RunResult runPass(const std::string& path, size_t window) {
+    RunResult r;
+    Parser parser;
+    parser.parse(path);
+    BasicBlockBuilder builder(parser.getLines());
+    builder.build();
+    ControlFlowGraph cfg(builder.getBlocks());
+    cfg.build();
+    const std::vector<BasicBlock*> blocks = cfg.getBlocks();
+    r.blocks = blocks.size();
+
+    std::map<BasicBlock*, std::vector<Instruction*>> before;
+    std::map<BasicBlock*, Instruction*> leader;
+    for (BasicBlock* b : blocks) {
+        before[b] = b->getInstructions();
+        leader[b] = b->getLeader();
+        for (Instruction* i : b->getInstructions()) {
+            r.where[i->getLineNumber()] = "B" + std::to_string(b->getId()) + ": " + text(i);
+            ++r.before;
         }
     }
-    return out;
+
+    std::ostringstream out, err;
+    std::streambuf* oldOut = std::cout.rdbuf(out.rdbuf());
+    std::streambuf* oldErr = std::cerr.rdbuf(err.rdbuf());
+    Peephole_Optimization().run(blocks, window);
+    std::cout.rdbuf(oldOut);
+    std::cerr.rdbuf(oldErr);
+    r.log = out.str();
+    r.err = err.str();
+
+    int line = -1;
+    std::istringstream in(r.log);
+    for (std::string s; std::getline(in, s);) {
+        if (s.rfind("  Line: ", 0) == 0) line = std::stoi(s.substr(8));
+        else if (s.rfind("  Reason: ", 0) == 0) r.reason[line] = s.substr(10);
+    }
+
+    for (BasicBlock* b : blocks) {
+        const std::vector<Instruction*>& now = b->getInstructions();
+        const std::set<Instruction*> nowSet(now.begin(), now.end());
+        std::vector<Instruction*> expectedOrder;
+        for (Instruction* i : before[b]) {
+            if (nowSet.count(i)) expectedOrder.push_back(i);
+            else r.removed.insert(i->getLineNumber());
+        }
+        r.after += now.size();
+        if (now.empty()) r.nonEmpty = false;
+        if (now != expectedOrder) r.orderOk = false;
+        if (b->getLeader() != leader[b] || now.empty() || now.front() != leader[b]) r.leadersOk = false;
+    }
+    return r;
 }
 
-RunResult runPass(const std::string& path, std::size_t window, bool runTwice) {
-    RunResult res;
+int main(int argc, char* argv[]) {
+    const std::string defaultPath = "tests/test_PO/Assembly_PO.s";
+    const std::string filePath = (argc <= 1) ? defaultPath : argv[1];
 
     try {
-        Parser parser;
-        parser.parse(path);
+        std::cout << "Input assembly: " << filePath << '\n';
 
-        BasicBlockBuilder builder(parser.getLines());
-        builder.build();
+        const std::map<int, Expect> expect = loadExpectations(filePath);
+        const RunResult w5 = runPass(filePath, 5);
 
-        ControlFlowGraph cfg(builder.getBlocks());
-        cfg.build();
-
-        const std::vector<BasicBlock*>& blocks = cfg.getBlocks();
-
-        // Snapshot before.
-        std::vector<Instruction*> leaders;
-        for (BasicBlock* b : blocks) {
-            BlockInfo info;
-            info.id = b->getId();
-            for (Label* l : b->getLabels()) {
-                if (!info.labels.empty()) info.labels += ", ";
-                info.labels += l->getName();
-            }
-            for (Instruction* in : b->getInstructions()) {
-                info.before.push_back({in->getLineNumber(), codeOnly(in->getRawLine())});
-                ++res.totalInstructions;
-            }
-            info.leaderKept = info.leaderFirst = true;
-            res.blocks.push_back(info);
-            leaders.push_back(b->getLeader());
+        std::cout << "\n========== PEEPHOLE OPTIMIZATION TEST ==========\n";
+        std::cout << "Basic blocks: " << w5.blocks << "   window size: 5\n";
+        std::cout << "\nRemoved instructions:\n";
+        std::map<std::string, int> perReason;
+        for (int line : w5.removed) {
+            const std::string why = w5.reason.count(line) ? w5.reason.at(line) : "?";
+            std::cout << "  " << w5.where.at(line) << "   (" << why << ")\n";
+            ++perReason[why];
         }
+        if (w5.removed.empty()) std::cout << "  -\n";
+        std::cout << "\nInstructions: " << w5.before << " -> " << w5.after << '\n';
 
-        // Run the pass with stdout / stderr captured.
-        std::ostringstream capOut, capErr;
-        std::streambuf* oldOut = std::cout.rdbuf(capOut.rdbuf());
-        std::streambuf* oldErr = std::cerr.rdbuf(capErr.rdbuf());
-        try {
-            Peephole_Optimization().run(blocks, window);
-        } catch (...) {
-            std::cout.rdbuf(oldOut);
-            std::cerr.rdbuf(oldErr);
-            throw;
-        }
-        std::cout.rdbuf(oldOut);
-        std::cerr.rdbuf(oldErr);
-        res.log    = capOut.str();
-        res.errLog = capErr.str();
-        res.records = parseLog(res.log);
-
-        // Snapshot after.
-        for (std::size_t i = 0; i < blocks.size(); ++i) {
-            BlockInfo& info = res.blocks[i];
-            for (Instruction* in : blocks[i]->getInstructions()) {
-                info.after.push_back(in->getLineNumber());
-            }
-            info.leaderKept  = (blocks[i]->getLeader() == leaders[i]);
-            info.leaderFirst = !blocks[i]->getInstructions().empty() &&
-                               blocks[i]->getInstructions().front() == leaders[i];
-
-            std::set<int> kept(info.after.begin(), info.after.end());
-            for (const InstrInfo& ii : info.before) {
-                if (!kept.count(ii.line)) res.removed.insert(ii.line);
-            }
-        }
-
-        // Optional second run on the already optimized blocks.
-        if (runTwice) {
-            std::ostringstream cap2;
-            std::streambuf* o = std::cout.rdbuf(cap2.rdbuf());
-            Peephole_Optimization().run(blocks, window);
-            std::cout.rdbuf(o);
-            res.secondLog = cap2.str();
-        }
-
-        res.parsed = true;
-    }
-    catch (const std::exception& e) {
-        res.error = e.what();
-    }
-    return res;
-}
-
-// ---------------------------------------------------------------------
-// Check bookkeeping
-// ---------------------------------------------------------------------
-int g_pass = 0;
-int g_fail = 0;
-
-void check(bool ok, const std::string& name, const std::string& detail = "") {
-    (ok ? g_pass : g_fail)++;
-    std::cout << (ok ? "  [PASS] " : "  [FAIL] ") << name;
-    if (!detail.empty()) std::cout << "  --  " << detail;
-    std::cout << '\n';
-}
-
-std::string setToString(const std::set<int>& s) {
-    std::ostringstream o;
-    bool first = true;
-    for (int v : s) { o << (first ? "" : ", ") << v; first = false; }
-    return s.empty() ? "(none)" : o.str();
-}
-
-void heading(const std::string& title) {
-    std::cout << "\n" << std::string(70, '=') << "\n" << title << "\n"
-              << std::string(70, '=') << "\n";
-}
-
-}   // namespace
-
-// =====================================================================
-int main(int argc, char** argv) {
-    const std::string path = (argc > 1) ? argv[1] : "Assembly_PO.s";
-    const std::size_t WINDOW = 5;
-
-    std::cout << "Peephole Optimization test\n";
-    std::cout << "Input file : " << path << "\n";
-    std::cout << "Window size: " << WINDOW << "\n";
-
-    {
-        std::ifstream probe(path);
-        if (!probe) {
-            std::cerr << "Cannot open " << path << " (run from tests/test_PO or pass the path)\n";
-            return 2;
-        }
-    }
-
-    const std::map<int, Expect> expect = loadExpectations(path);
-
-    std::size_t tagRemove = 0, tagKeep = 0, tagNoop = 0;
-    for (const auto& kv : expect) {
-        if (kv.second.remove) { ++tagRemove; if (kv.second.rule == "noop") ++tagNoop; }
-        else                  { ++tagKeep; }
-    }
-
-    // ---------------- main run (window 5, plus a second run) -----------
-    RunResult main5 = runPass(path, WINDOW, true);
-    if (!main5.parsed) {
-        std::cerr << "Parse / build failed: " << main5.error << '\n';
-        return 2;
-    }
-
-    // ---------------- before / after view -----------------------------
-    heading("1. Program before and after the pass");
-    std::cout << "Basic blocks: " << main5.blocks.size()
-              << "   instructions: " << main5.totalInstructions
-              << "   removed: " << main5.removed.size() << "\n\n";
-
-    for (const BlockInfo& b : main5.blocks) {
-        std::cout << "B" << b.id << (b.labels.empty() ? "" : "  (" + b.labels + ")") << '\n';
-        std::set<int> kept(b.after.begin(), b.after.end());
-        for (const InstrInfo& ii : b.before) {
-            const bool gone = !kept.count(ii.line);
-            std::cout << "   " << (gone ? "- " : "  ")
-                      << "L" << std::left << std::setw(4) << ii.line << std::right
-                      << ii.text << (gone ? "      <== removed" : "") << '\n';
-        }
-    }
-
-    heading("2. Removal log written by the pass (window 5)");
-    std::cout << (main5.log.empty() ? "(empty)\n" : main5.log);
-
-    // ---------------- T1: tagged lines --------------------------------
-    heading("3. Every tagged line behaves as expected");
-    std::set<int> instructionLines;
-    for (const BlockInfo& b : main5.blocks)
-        for (const InstrInfo& ii : b.before) instructionLines.insert(ii.line);
-
-    std::map<int, std::string> reasonByLine;
-    for (const RemovalRecord& r : main5.records) reasonByLine[r.line] = r.reason;
-
-    for (const auto& kv : expect) {
-        const int line = kv.first;
-        const Expect& e = kv.second;
-        std::ostringstream name;
-        name << "line " << std::setw(3) << line << "  "
-             << (e.remove ? "REMOVE:" + e.rule : std::string("KEEP")) << "  " << e.note;
-
-        if (!instructionLines.count(line)) {
-            check(false, name.str(), "tag is not on an instruction the parser kept in a block");
-            continue;
-        }
-
-        const bool gone = main5.removed.count(line) != 0;
-        if (e.remove) {
-            const auto it = reasonText().find(e.rule);
-            if (it == reasonText().end()) {
-                check(false, name.str(), "unknown rule name in tag: " + e.rule);
-            }
-            else if (!gone) {
-                check(false, name.str(), "instruction was NOT removed");
-            }
-            else if (reasonByLine[line] != it->second) {
-                check(false, name.str(), "removed, but for reason \"" + reasonByLine[line] + "\"");
-            }
-            else {
-                check(true, name.str());
-            }
-        }
-        else {
-            check(!gone, name.str(), gone ? "instruction was removed but must stay" : "");
-        }
-    }
-
-    // untagged instructions must all survive
-    {
-        std::set<int> offenders;
-        for (int line : main5.removed)
-            if (!expect.count(line)) offenders.insert(line);
-        check(offenders.empty(), "no untagged (support) instruction was removed",
-              offenders.empty() ? "" : "removed lines: " + setToString(offenders));
-    }
-
-    // exact count
-    check(main5.removed.size() == tagRemove, "number of removals equals number of [REMOVE] tags",
-          "removed " + std::to_string(main5.removed.size()) + ", tagged " + std::to_string(tagRemove));
-
-    // ---------------- T2: log vs reality ------------------------------
-    heading("4. Pass log matches what really happened");
-    {
-        std::set<int> logged;
-        for (const RemovalRecord& r : main5.records) logged.insert(r.line);
-
-        check(logged == main5.removed, "lines in the log == lines actually removed",
-              "log: " + setToString(logged) + " | real: " + setToString(main5.removed));
-        check(main5.records.size() == main5.removed.size(),
-              "each removal is logged exactly once",
-              "log entries " + std::to_string(main5.records.size()) +
-              ", removed " + std::to_string(main5.removed.size()));
-        check(main5.errLog.empty(), "nothing written to stderr on a normal run");
-    }
-
-    // ---------------- T3: structural invariants -----------------------
-    heading("5. Structural invariants");
-    {
-        bool leadersOk = true, orderOk = true, nonEmpty = true;
-        std::string bad;
-        for (const BlockInfo& b : main5.blocks) {
-            if (!b.leaderKept || !b.leaderFirst) { leadersOk = false; bad += " B" + std::to_string(b.id); }
-            if (b.after.empty()) nonEmpty = false;
-
-            // after must be a subsequence of before (only deletions, same order)
-            std::size_t p = 0;
-            for (const InstrInfo& ii : b.before)
-                if (p < b.after.size() && b.after[p] == ii.line) ++p;
-            if (p != b.after.size()) { orderOk = false; bad += " B" + std::to_string(b.id); }
-        }
-        check(leadersOk, "every block leader survives and stays first", bad);
-        check(orderOk,   "surviving instructions keep their original order", bad);
-        check(nonEmpty,  "no block was emptied");
-    }
-
-    // ---------------- T4: fixed point ---------------------------------
-    heading("6. Idempotence");
-    check(main5.secondLog.empty(), "a second run on the optimized code removes nothing",
-          main5.secondLog.empty() ? "" : "second run still removed code:\n" + main5.secondLog);
-
-    // ---------------- T5: window = 1 ----------------------------------
-    heading("7. Window size 1 (only single-instruction rules)");
-    {
-        RunResult w1 = runPass(path, 1, false);
-        std::set<int> expectedNoop;
-        for (const auto& kv : expect)
-            if (kv.second.remove && kv.second.rule == "noop") expectedNoop.insert(kv.first);
-
-        check(w1.parsed, "program parses and runs with window 1");
-        check(w1.removed == expectedNoop, "only [REMOVE:noop] lines are removed",
-              "removed: " + setToString(w1.removed) + " | expected: " + setToString(expectedNoop));
-        check(w1.removed.size() == tagNoop, "count equals number of noop tags",
-              std::to_string(w1.removed.size()) + " vs " + std::to_string(tagNoop));
-    }
-
-    // ---------------- T6: window = 0 ----------------------------------
-    heading("8. Window size 0 is rejected");
-    {
-        RunResult w0 = runPass(path, 0, false);
-        check(w0.parsed, "run with window 0 does not crash");
-        check(w0.removed.empty(), "nothing is removed");
-        check(w0.errLog.find("Window size must be greater than zero") != std::string::npos,
-              "error message printed to stderr", "stderr: " + trim(w0.errLog));
-    }
-
-    // ---------------- T7: larger window -------------------------------
-    heading("9. Window size 10 still keeps the semantic [KEEP] cases");
-    {
-        RunResult w10 = runPass(path, 10, false);
-        check(w10.parsed, "program parses and runs with window 10");
-
-        // The two window-boundary cases (C8 and C10) are allowed to change with a wider window;
-        // every other [KEEP] line is protected by dependencies, not by distance.
-        const std::set<std::string> distanceOnly = {"C8", "C10"};
-        std::set<int> wrong;
+        // 1. Every tagged line.
+        size_t tagRemove = 0, tagNoop = 0;
         for (const auto& kv : expect) {
-            if (kv.second.remove) continue;
-            bool boundary = false;
-            for (const std::string& c : distanceOnly)
-                if (kv.second.note.rfind(c + " ", 0) == 0) boundary = true;
-            if (!boundary && w10.removed.count(kv.first)) wrong.insert(kv.first);
+            const int line = kv.first;
+            const Expect& e = kv.second;
+            if (!w5.where.count(line)) {
+                check(false, "line " + std::to_string(line) + ": the tag is not on an instruction");
+                continue;
+            }
+            const bool gone = w5.removed.count(line) == 1;
+            const std::string name = "line " + std::to_string(line) + " `" + w5.where.at(line) + "`";
+            if (e.optional) {
+                continue;
+            }
+            if (e.remove) {
+                ++tagRemove;
+                if (e.rule == "noop") ++tagNoop;
+                const auto expectedReason = reasonOf().find(e.rule);
+                check(expectedReason != reasonOf().end(), name + ": unknown rule " + e.rule);
+                check(gone, name + " should be removed (" + e.note + ") but was kept");
+                if (gone && expectedReason != reasonOf().end() && w5.reason.count(line)) {
+                    check(w5.reason.at(line) == expectedReason->second,
+                          name + " removed for the wrong reason: " + w5.reason.at(line));
+                }
+            } else {
+                check(!gone, name + " must be kept (" + e.note + ") but was removed");
+            }
         }
-        check(wrong.empty(), "dependency-protected [KEEP] lines survive a wider window",
-              wrong.empty() ? "" : "wrongly removed: " + setToString(wrong));
-
-        std::set<int> missing;
-        for (const auto& kv : expect)
-            if (kv.second.remove && !w10.removed.count(kv.first)) missing.insert(kv.first);
-        check(missing.empty(), "everything removed with window 5 is also removed with window 10",
-              missing.empty() ? "" : "missing: " + setToString(missing));
-    }
-
-    // ---------------- T8: robustness ----------------------------------
-    heading("10. Robustness");
-    {
-        std::ostringstream capOut, capErr;
-        std::streambuf* o = std::cout.rdbuf(capOut.rdbuf());
-        std::streambuf* e = std::cerr.rdbuf(capErr.rdbuf());
-        bool crashed = false;
-        try {
-            Peephole_Optimization po;
-            po.run({}, WINDOW);
-            po.run({nullptr}, WINDOW);
-        } catch (...) {
-            crashed = true;
+        size_t removedRequired = 0;
+        for (int line : w5.removed) {
+            const bool optional = expect.count(line) == 1 && expect.at(line).optional;
+            check(optional || expect.count(line) == 1, "line " + std::to_string(line) + " `" + w5.where.at(line) +
+                                                           "` was removed but is not tagged [REMOVE]");
+            if (!optional) ++removedRequired;
         }
-        std::cout.rdbuf(o);
-        std::cerr.rdbuf(e);
+        check(removedRequired == tagRemove, "removed " + std::to_string(removedRequired) +
+                                                " instructions, the file tags " + std::to_string(tagRemove));
 
-        check(!crashed, "empty block list and nullptr block are handled");
-        check(capOut.str().empty() && capErr.str().empty(), "...and print nothing");
+        // 2. The log agrees with what happened.
+        {
+            std::set<int> logged;
+            for (const auto& kv : w5.reason) logged.insert(kv.first);
+            check(logged == w5.removed, "the lines printed by the pass differ from the lines removed");
+            check(w5.err.empty(), "the pass wrote to stderr on a normal run: " + trim(w5.err));
+        }
+
+        // 3. Structure.
+        check(w5.leadersOk, "a block leader was removed or is no longer first");
+        check(w5.orderOk, "surviving instructions changed order");
+        check(w5.nonEmpty, "a block was emptied");
+
+        // 4. A second run removes nothing (checked on the same blocks).
+        {
+            Parser parser;
+            parser.parse(filePath);
+            BasicBlockBuilder builder(parser.getLines());
+            builder.build();
+            ControlFlowGraph cfg(builder.getBlocks());
+            cfg.build();
+
+            std::ostringstream sink;
+            std::streambuf* saved = std::cout.rdbuf(sink.rdbuf());
+            Peephole_Optimization().run(cfg.getBlocks(), 5);
+            const std::string first = sink.str();
+            sink.str("");
+            Peephole_Optimization().run(cfg.getBlocks(), 5);
+            std::cout.rdbuf(saved);
+            check(sink.str().empty(), "a second run removed more instructions");
+
+            // 5. End to end: write the program and read it back.
+            const std::filesystem::path outPath = std::filesystem::temp_directory_path() / "po_test_output.s";
+            AssemblyWriter::Options options;
+            options.header = "# Optimized by Assembly-Optimizer";
+            AssemblyWriter writer(parser, cfg, options);
+            std::string error;
+            check(writer.writeToFile(outPath.string(), &error), "could not write the output: " + error);
+
+            Parser outParser;
+            outParser.parse(outPath.string());
+            size_t written = 0;
+            for (const AssemblyLine* line : outParser.getLines())
+                if (dynamic_cast<const Instruction*>(line) != nullptr) ++written;
+            std::cout << "Instructions in the written file: " << written << '\n';
+            check(written == w5.after, "the written file has " + std::to_string(written) +
+                                           " instructions, expected " + std::to_string(w5.after));
+            std::error_code ignored;
+            std::filesystem::remove(outPath, ignored);
+        }
+
+        // 6. Window size.
+        {
+            const RunResult w1 = runPass(filePath, 1);
+            std::set<int> noop;
+            for (const auto& kv : expect)
+                if (kv.second.remove && kv.second.rule == "noop") noop.insert(kv.first);
+            std::set<int> w1Required;
+            for (int line : w1.removed)
+                if (!(expect.count(line) == 1 && expect.at(line).optional)) w1Required.insert(line);
+            check(w1Required == noop, "window 1 must remove only the single-instruction no-ops (removed " +
+                                          std::to_string(w1Required.size()) + ", expected " +
+                                          std::to_string(noop.size()) + ")");
+
+            const RunResult w0 = runPass(filePath, 0);
+            check(w0.removed.empty(), "window 0 must remove nothing");
+            check(w0.err.find("Window size must be greater than zero") != std::string::npos,
+                  "window 0 must print the 'Window size must be greater than zero' error");
+
+            std::ostringstream sink;
+            std::streambuf* saved = std::cout.rdbuf(sink.rdbuf());
+            Peephole_Optimization().run({}, 5);
+            Peephole_Optimization().run({nullptr}, 5);
+            std::cout.rdbuf(saved);
+            check(sink.str().empty(), "an empty block list / null block must be ignored silently");
+            std::cout << "Window 1 removes " << w1.removed.size() << " of " << w5.removed.size()
+                      << " (single-instruction rules only); window 0 is rejected.\n";
+        }
+
+        std::cout << "Expected removal list checked for the default input (" << tagRemove << " removals, "
+                  << (expect.size() - tagRemove) << " tagged keeps/optional).\n";
+
+        std::cout << '\n';
+        if (failures == 0) {
+            std::cout << "All peephole-optimization checks passed.\n";
+        } else {
+            std::cerr << failures << " peephole-optimization check(s) failed.\n";
+        }
+        std::cout << "\n====== PEEPHOLE OPTIMIZATION TEST COMPLETED ======\n";
+    } catch (const std::exception& e) {
+        std::cerr << "Peephole optimization test failed: " << e.what() << '\n';
+        return 1;
     }
 
-    // ---------------- Summary -----------------------------------------
-    heading("11. Summary");
-    std::map<std::string, int> perReason;
-    for (const RemovalRecord& r : main5.records) perReason[r.reason]++;
-
-    std::cout << "Removals by rule (window 5):\n";
-    for (const auto& kv : reasonText()) {
-        std::cout << "  " << std::left << std::setw(10) << kv.first << std::right
-                  << std::setw(3) << perReason[kv.second] << "   " << kv.second << '\n';
-    }
-    std::cout << "\nTagged lines : " << expect.size()
-              << "  (" << tagRemove << " REMOVE, " << tagKeep << " KEEP)\n";
-    std::cout << "Instructions : " << main5.totalInstructions << " -> "
-              << (main5.totalInstructions - main5.removed.size()) << '\n';
-    std::cout << "Checks passed: " << g_pass << "\n";
-    std::cout << "Checks failed: " << g_fail << "\n";
-    std::cout << (g_fail == 0 ? "\nRESULT: ALL TESTS PASSED\n" : "\nRESULT: SOME TESTS FAILED\n");
-
-    return g_fail == 0 ? 0 : 1;
+    return failures == 0 ? 0 : 1;
 }

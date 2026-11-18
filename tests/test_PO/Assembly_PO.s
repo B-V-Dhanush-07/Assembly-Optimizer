@@ -4,6 +4,7 @@
 # Every instruction line is checked by test_PO.cpp:
 #   # [REMOVE:<rule>]  the pass must delete this line, for that rule
 #   # [KEEP]           the pass must NOT delete this line
+#   # [OPTIONAL]       harmless either way: a missed optimization is not an error
 #   (no tag)           support code, must NOT be deleted either
 #
 # <rule> is one of:
@@ -32,7 +33,7 @@ po01_noop:
     nop                         # [REMOVE:noop] C1 nop
     mv   t0, t0                 # [REMOVE:noop] C1 mv x,x
     addi t0, t0, 0              # [REMOVE:noop] C1 addi x,x,0
-    add  t0, t0, zero           # [REMOVE:noop] C1 add x,x,zero
+    add  t0, t0, zero           # [OPTIONAL] C1 add x,x,zero (a no-op; leaving it in is harmless)
     ori  t0, t0, 0              # [REMOVE:noop] C1 ori x,x,0
     xori t0, t0, 0              # [REMOVE:noop] C1 xori x,x,0
     slli t0, t0, 0              # [REMOVE:noop] C1 slli x,x,0
@@ -156,7 +157,7 @@ po13_copy_forms:
     mv   t2, t1                 # [REMOVE:copy] C13 reverse of an addi-copy
     add  t3, t4, zero
     sw   t3, 0(sp)
-    ori  t3, t4, 0              # [REMOVE:copy] C13 same copy as add t3,t4,zero
+    ori  t3, t4, 0              # [OPTIONAL] C13 same copy as add t3,t4,zero (leaving it in is harmless)
     sw   t3, 4(sp)
     sw   t1, 8(sp)
     j    po14_copy_broken

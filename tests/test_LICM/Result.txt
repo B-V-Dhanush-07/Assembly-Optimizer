@@ -1,0 +1,28 @@
+Input assembly: tests/test_LICM/Assembly_LICM.s
+
+========== LOOP-INVARIANT CODE MOTION TEST ==========
+Basic blocks: 62 -> 64   new preheaders: 2
+
+Hoisted instructions:
+  mul  t2, a1, a2   l01_body -> l01_pro
+  li   t4, 100   l01_body -> l01_pro
+  add  t5, zero, a1   l01_body -> l01_pro
+  mul  t2, a1, a2   l03_loop -> l03_pro
+  mul  t2, a1, a2   l05_body -> l05_pro
+  addi t4, t2, 5   l05_body -> l05_pro
+  slli t5, t4, 1   l05_body -> l05_pro
+  mul  t4, a1, a2   l11_inner -> l11_pro
+  add  t5, t0, a1   l11_inner -> l11_init
+  mul  t4, a1, a2   l12_then -> l12_pro
+  mul  t2, a1, a2   l13_loop -> .L_preheader_53
+  mul  t2, a1, a2   l14_body -> .L_preheader_58
+  lw   t2, 40(sp)   l09_loop -> l09_pro   (only with hoistLoads)
+
+Instructions: 176 -> 177
+Instructions in the written file: 177
+Instructions executed (a3=0): 464 -> 418   (a3=1): 464 -> 419
+Expected hoist list checked for the default input (12 hoists, 1 load only with hoistLoads, 2 new preheaders).
+
+All loop-invariant-code-motion checks passed.
+
+====== LOOP-INVARIANT CODE MOTION TEST COMPLETED ======

@@ -1,0 +1,21 @@
+Input assembly: tests/test_NLD/Assembly_NLD.s
+
+========== NATURAL LOOP DETECTION TEST ==========
+Basic blocks: 38   back edges: 10   natural loops: 9
+
+Natural loops:
+  n01_head: n01_body n01_head   (back edge: n01_body -> n01_head)
+  n02_loop: n02_loop   (back edge: n02_loop -> n02_loop)
+  n03_inner: n03_ibody n03_inner   (back edge: n03_ibody -> n03_inner)
+  n03_outer: n03_ibody n03_inner n03_olatch n03_outer   (back edge: n03_olatch -> n03_outer)
+  n04_head: n04_a n04_b n04_head   (back edge: n04_a -> n04_head, n04_b -> n04_head)
+  n05_head: n05_cond n05_else n05_head n05_latch n05_then   (back edge: n05_latch -> n05_head)
+  n06_head: n06_body n06_head n06_latch   (back edge: n06_latch -> n06_head)
+  n08_head: n08_after n08_call n08_func n08_head   (back edge: n08_after -> n08_head)
+  n09_spin: n09_spin   (back edge: n09_spin -> n09_spin)
+
+Expected loops checked for the default input (9 loops).
+
+All natural-loop-detection checks passed.
+
+====== NATURAL LOOP DETECTION TEST COMPLETED ======

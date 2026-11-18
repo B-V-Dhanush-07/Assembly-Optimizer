@@ -1,0 +1,38 @@
+Input assembly: tests/test_PO/Assembly_PO.s
+
+========== PEEPHOLE OPTIMIZATION TEST ==========
+Basic blocks: 29   window size: 5
+
+Removed instructions:
+  B1: nop   (no-op / result discarded)
+  B1: mv   t0, t0   (no-op / result discarded)
+  B1: addi t0, t0, 0   (no-op / result discarded)
+  B1: ori  t0, t0, 0   (no-op / result discarded)
+  B1: xori t0, t0, 0   (no-op / result discarded)
+  B1: slli t0, t0, 0   (no-op / result discarded)
+  B1: andi t0, t0, -1   (no-op / result discarded)
+  B2: add  zero, t1, t1   (no-op / result discarded)
+  B2: addi zero, t1, 8   (no-op / result discarded)
+  B3: addi t1, t0, 4   (result overwritten before it is read)
+  B7: addi t1, t0, 1   (result overwritten before it is read)
+  B9: add  t3, t1, t2   (same computation repeated with unchanged inputs)
+  B11: nop   (no-op / result discarded)
+  B11: add  t3, t1, t2   (same computation repeated with unchanged inputs)
+  B12: mv   t2, t1   (redundant copy (registers already equal))
+  B13: mv   t2, t1   (redundant copy (registers already equal))
+  B18: add  t3, t1, t2   (same computation repeated with unchanged inputs)
+  B19: lw   t1, 0(sp)   (reload of a value still held in the register)
+  B20: flw  ft0, 0(sp)   (reload of a value still held in the register)
+  B23: sw   t0, 0(sp)   (store overwritten before it is read)
+  B26: c.nop   (no-op / result discarded)
+  B26: c.addi t0, 0   (no-op / result discarded)
+  B27: nop   (no-op / result discarded)
+
+Instructions: 174 -> 151
+Instructions in the written file: 151
+Window 1 removes 13 of 23 (single-instruction rules only); window 0 is rejected.
+Expected removal list checked for the default input (23 removals, 20 tagged keeps/optional).
+
+All peephole-optimization checks passed.
+
+====== PEEPHOLE OPTIMIZATION TEST COMPLETED ======
