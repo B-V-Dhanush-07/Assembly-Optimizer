@@ -1,0 +1,155 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lastpage}
+\usepackage{float}
+\usepackage{amsmath,booktabs,array,longtable,enumitem,hyperref,xcolor,titlesec,fancyhdr,tabularx}
+\usepackage[T1]{fontenc}
+\usepackage{tikz,multicol,graphicx}
+\usetikzlibrary{arrows.meta,calc}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\usepackage[all]{hypcap}
+\setlist{itemsep=2pt,topsep=3pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\lhead{RISC-V Assembly Optimiser}
+\rhead{Implementation-1 Report}
+\cfoot{}
+\rfoot{Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\footrulewidth}{0.4pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries RISC-V Assembly Optimiser}\\[6pt]
+{\large \textbf{Project Stage-2: Implementation-1}}\\[10pt]
+9 November 2026\\[6pt]
+\textbf{Course:} CS2323 -- Computer Architecture \\ [8pt]
+\begin{tabular}{ll}
+\toprule
+\textbf{Team member} & \textbf{Roll No.}\\
+\midrule
+B V Dhanush & CS25BTECH11008\\
+Madhu Srujan Sarvajith V & CS25BTECH11064\\
+\bottomrule
+\end{tabular}\\[6pt]
+\end{center}
+
+\section{Overview}
+Our project is a tool that reads a RISC-V assembly file, optimises it, and writes a new assembly file that behaves in the same way but runs fewer instructions and stalls less in a five-stage pipeline. In the scope document we planned the tool as four stages (\autoref{fig:status}). This report covers the first part of the work. We have finished the front end (stage 1), the structural analysis and clean-up (stage 2), and dead-code elimination from stage 3.
+
+\section{Design Approach}
+The tool is written in C++ as a set of small modules. Each module does one job and passes its result to the next, in the order shown in \autoref{fig:status}: the parser turns the file into lines, the lines are cut into basic blocks, the blocks are joined into a control-flow graph (CFG) and grouped into extended basic blocks (EBBs), and the analyses and clean-up passes then work on this structure. The passes are kept separate from the program structure so that every later pass can reuse the same blocks, CFG and liveness information.
+\begin{itemize}
+\item \textbf{Instruction handling.} Each instruction type (R, I, S, B, U, J, multiply, atomic, floating-point, compressed and pseudo) has its own class that reports the register it writes, the registers it reads, and whether it is a branch, jump, load, store or call. All register names are converted to their ABI name (so \texttt{x10} and \texttt{a0} are the same register), reads of \texttt{zero} are ignored, and new instructions are written in the same naming style as the input file.
+\item \textbf{Processor details.} The pipeline stages, load-use delay, branch penalty, multiply latency and clock period are kept in one module, so every later pass uses the same values.
+\item \textbf{Program structure.} A basic block starts at the first instruction, at every jump-target label, and after every jump, branch or call. CFG edges follow the last instruction of each block (jump, conditional branch, call, return or fall-through). An EBB is a tree of blocks in which every block except the root has exactly one predecessor; every block lies in exactly one EBB.
+\item \textbf{Traversals and dominators.} Depth-first search gives the reverse post-order used by the iterative passes, and a second traversal visits each EBB parent-first. Dominators use the standard iterative method $\mathrm{DOM}[n]=\{n\}\cup\bigcap_{p\in\mathrm{pred}(n)}\mathrm{DOM}[p]$.
+\item \textbf{Unreachable code, liveness and DCE.} Blocks not reachable from the entry are deleted. Liveness uses $\mathrm{IN}[b]=\mathrm{USE}[b]\cup(\mathrm{OUT}[b]-\mathrm{DEF}[b])$, with two rules for correctness: at a function exit the return and callee-saved registers (\texttt{a0}, \texttt{a1}, \texttt{fa0}, \texttt{fa1}, \texttt{sp}, \texttt{gp}, \texttt{tp}, \texttt{s0}--\texttt{s11}) are live, and a call or \texttt{ecall} reads the argument registers. DCE deletes an instruction that writes a register that is not live afterwards and has no other effect (not a store, call or branch), using the same source-register rules as liveness.
+\end{itemize}
+
+\section{Tools and Frameworks}
+\begin{itemize}
+\item \textbf{C++} (compiled with \texttt{g++}) for the whole optimiser, using the standard library containers (\texttt{vector}, \texttt{map}, \texttt{set}).
+\item \textbf{Git} to share bug fixes between the two of us.
+\item \textbf{Reference material:} the RISC-V reference card for instruction formats and register names, and Muchnick's \emph{Advanced Compiler Design and Implementation} for the algorithms
+\end{itemize}
+
+\section{Implementation Status}
+\autoref{fig:status} shows the planned flow with the finished modules in green and the pending ones in grey.
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners=3pt,minimum width=2.45cm,minimum height=0.9cm,font=\scriptsize,align=center},
+  done/.style={box,fill=green!22},
+  todo/.style={box,fill=gray!15,dashed},
+  stagelabel/.style={font=\scriptsize\bfseries,anchor=south west},
+  arr/.style={-{Stealth[length=2mm]},thick}]
+\node[stagelabel] at (-1.2,-0.45) {1. Front end and control-flow structure};
+\node[done] (a1) at (0,-1.2) {\texttt{input.s}};
+\node[done] (a2) at (3.1,-1.2) {Parser\\(line classification)};
+\node[done] (a3) at (6.2,-1.2) {Basic block builder};
+\node[done] (a4) at (9.3,-1.2) {Control \\ Flow Graph};
+\node[done] (a5) at (12.4,-1.2) {Extended basic\\blocks (EBB)};
+\foreach \x/\y in {a1/a2,a2/a3,a3/a4,a4/a5} \draw[arr] (\x) -- (\y);
+\node[stagelabel] at (0.5,-2.65) {2. Analysis and structural clean-up};
+\node[done] (b1) at (0,-3.4) {DFS /\\reverse post-order};
+\node[done] (b2) at (3.1,-3.4) {Dominators};
+\node[done] (b3) at (6.2,-3.4) {Unreachable-code\\removal};
+\node[done] (b4) at (9.3,-3.4) {Liveness\\analysis};
+\foreach \x/\y in {b1/b2,b2/b3,b3/b4} \draw[arr] (\x) -- (\y);
+\draw[arr] (a5.south) -- ++(0,-0.5) -| (b1.north);
+\node[stagelabel] at (0.5,-4.85) {3. EBB and block-level optimisations (repeated until no change)};
+\node[done] (c1) at (0,-5.6) {Dead-code\\elimination};
+\node[todo] (c2) at (3.1,-5.6) {Constant folding\\and propagation};
+\node[todo] (c3) at (6.2,-5.6) {Copy\\propagation};
+\node[todo] (c4) at (9.3,-5.6) {Common \\Subexpression \\ Elimination};
+\node[todo] (c5) at (12.4,-5.6) {Peephole\\optimisation};
+\foreach \x/\y in {c1/c2,c2/c3,c3/c4,c4/c5} \draw[arr] (\x) -- (\y);
+\draw[arr] (b4.south) -- ++(0,-0.5) -| (c1.north);
+\draw[arr,dashed] (c5.south) -- ++(0,-0.5) -| (c1.south);
+\node[font=\scriptsize] at (6.2,-6.85) {clean-up: recompute liveness, rerun DCE};
+\node[font=\scriptsize\bfseries,anchor=south east] at (15.7,-7.7) {4. Loop and pipeline-aware optimisation, output};
+\node[todo,minimum width=2.2cm] (d1) at (0,-8.45) {Natural-loop\\detection};
+\node[todo,minimum width=2.2cm] (d2) at (2.9,-8.45) {Loop-invariant\\code motion};
+\node[todo,minimum width=2.2cm] (d3) at (5.8,-8.45) {Loop unrolling\\(stretch)};
+\node[todo,minimum width=2.2cm] (d4) at (8.7,-8.45) {Instruction\\scheduling};
+\node[todo,minimum width=2.2cm] (d5) at (11.6,-8.45) {Assembly\\writer};
+\node[todo,minimum width=2.2cm] (d6) at (14.5,-8.45) {\texttt{output.s}};
+\foreach \x/\y in {d1/d2,d2/d3,d3/d4,d4/d5,d5/d6} \draw[arr] (\x) -- (\y);
+\draw[arr] (c5.east) -- ++(0.55,0) -- ++(0,-1.65) -| (d1.north);
+\end{tikzpicture}}
+\caption{Implementation status of the optimiser}
+\label{fig:status}
+\end{figure}
+
+\subsection{Work completed by Madhu}
+\begin{itemize}
+\item \textbf{Instruction handling.} Classes for the different types of RISC-V instruction (R, I, S, B, U, J, multiply, atomic, floating-point, compressed and pseudo-instructions), so that the optimiser knows which registers each one reads and writes and whether it is a branch, a load, a store or a call. This includes the register-name conversion, the normalised destination and source functions, the handling of call and \texttt{ecall} arguments, and the detection of the register naming style of the input file.
+\item \textbf{Testing of the first half of the tool} (stages 1 and 2 in \autoref{fig:status}): the parser, basic blocks, CFG, DFS, dominators, EBBs, unreachable-code removal and liveness analysis. Each test folder has an assembly input, the test driver, the recorded output and a README.
+\end{itemize}
+
+\subsection{Work completed by Dhanush}
+\begin{itemize}
+\item \textbf{Parser.} The module that reads the assembly file and separates each line into a label, an instruction, a directive or a comment.
+\item \textbf{Program structure.} Basic blocks, the control-flow graph and the extended basic blocks.
+\item \textbf{Traversals and dominators.} DFS, reverse post-order and dominator computation, which the later passes depend on.
+\item \textbf{Analysis and clean-up passes.} Unreachable-code removal, liveness analysis and dead-code elimination.
+\end{itemize}
+
+\section{Problems Faced and How We Solved Them}
+Most bugs came from small mistakes early in the flow that broke everything after them.
+\begin{itemize}
+\item \textbf{Parser.} Indented instruction lines gave an empty mnemonic, and operands such as \texttt{" loop"} did not match the label \texttt{"loop"}, so no jump or branch target was found and only one block leader existed. \emph{Fix:} trim leading spaces from the line and from every operand.
+\item \textbf{CFG.} Pseudo branches (\texttt{beqz}, \texttt{bnez}, \texttt{bgt}, \ldots) had no fall-through edge, and calls had no edge to the next block. \emph{Fix:} add them to the conditional-branch list and add the edge after each call.
+\item \textbf{EBBs.} The builder gave only an incomplete EBB for the entry, because it did not follow successors, never built EBBs from merge points, and used the wrong root test. \emph{Fix:} find all roots first, grow each EBB with a worklist that stops at other roots, and sweep up unreachable cycles.
+\item \textbf{Dead-code elimination.} DCE removed the whole chain that computes the return value, because \texttt{ret} reads only \texttt{ra}, so \texttt{a0} was not live at the exit. The same bug showed that \texttt{ecall} argument set-up was deleted and that \texttt{x10} and \texttt{a0} were treated as different registers. \emph{Fix:} the exit-boundary rule, the call and \texttt{ecall} argument rule, and the register-name conversion.
+\end{itemize}
+
+\section{Changes from the Planned Scope}
+The overall plan is the same. The following small changes were needed:
+\begin{itemize}
+\item \textbf{Register-name conversion and style detection were added.} They were not in the scope document, but the liveness and DCE bugs showed that they are needed before any pass can compare registers correctly.
+\item \textbf{Liveness is more detailed than planned.} It has a defined function-exit boundary and understands the implicit register reads of calls and \texttt{ecall}.
+\end{itemize}
+\section{Pending Tasks}
+\begin{itemize}
+\item Constant folding and propagation, copy propagation, common-subexpression elimination and peephole rules.
+\item Loop passes (natural-loop detection, loop-invariant code motion, loop unrolling as a stretch goal) and instruction scheduling.
+\item Main driver with command-line options, and tests for the pending passes.
+\item Assembly writer, clock-cycle counter and execution-time estimator.
+\item Equivalence-checking script, Makefile for the full flow and the GUI.
+\end{itemize}
+\section{Use of LLM Tools}
+We used LLM tools in this stage and disclosed them below.
+\begin{itemize}
+\item \textbf{} Used Chatgpt to refine the code written by us and also used to debug issue we were not able to point out.
+\item \textbf{} Used gemini for image generation in tests folder.
+\item \textbf{} \textbf{} ChatGpt was used to draft and typeset this report from our notes on the work done, the problems we faced and the scope document.
+\end{itemize}
+
+
+\end{document}
