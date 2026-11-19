@@ -72,7 +72,9 @@ int main(int argc, char* argv[]) {
             const std::string saved = std::string(argv[2]) + ".broken-" + bad.pass + "-r" +
                                       std::to_string(bad.round) + ".s";
             std::ofstream(saved, std::ios::binary) << result.failedCode;
-            std::cout << "Code after the bad pass saved to " << saved << " (" << argv[2] << " not written)\n";
+            std::cout << (result.ran ? "Code after the non-equivalent pass saved to "
+                                     : "Code from the failed verification saved to ")
+                      << saved << " (" << argv[2] << " not written)\n";
             return 2;
         }
         if (!result.optimized) return 1;

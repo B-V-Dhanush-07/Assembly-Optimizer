@@ -152,8 +152,23 @@ void expandLi(const std::string& rd, long long v, std::vector<std::string>& out)
     if (v >= INT32_MIN && v <= INT32_MAX) {
         const long long lo = low12(v);
         const long long hi20 = ((static_cast<unsigned long long>(v) - static_cast<unsigned long long>(lo)) >> 12) & 0xfffff;
+        // Kites' pipelined assembler rejects `addiw`. For the usual case `addi`
+        // performs the same addition. One RV64 corner case needs special care:
+        // `lui 0x80000` sign-extends to 0xffffffff80000000, whereas e.g.
+        // li sp,0x7ffffff0 must produce a POSITIVE 0x000000007ffffff0.
+        // Build such values from lui 0x7ffff and two positive addi operations.
+        if (v >= 0 && hi20 == 0x80000) {
+            out.push_back("lui " + rd + ", 524287");
+            long long remaining = lo + 4096; // 2048..4095
+            while (remaining > 0) {
+                const long long chunk = remaining > 2047 ? 2047 : remaining;
+                out.push_back("addi " + rd + ", " + rd + ", " + std::to_string(chunk));
+                remaining -= chunk;
+            }
+            return;
+        }
         out.push_back("lui " + rd + ", " + std::to_string(hi20));
-        if (lo != 0) out.push_back("addiw " + rd + ", " + rd + ", " + std::to_string(lo));
+        if (lo != 0) out.push_back("addi " + rd + ", " + rd + ", " + std::to_string(lo));
         return;
     }
     const long long lo = low12(v);
@@ -267,19 +282,6 @@ std::vector<std::string> rewriteForPipeline(const std::vector<std::string>& line
     const auto data = dataLabels(lines);
     const unsigned long long dataStart = std::stoull(kDataStart, nullptr, 16);
 
-    // index of the last line that holds an instruction in a text section
-    int lastInstr = -1;
-    {
-        Section section = Section::Text;
-        for (size_t i = 0; i < lines.size(); i++) {
-            const std::string code = trim(stripComment(lines[i]));
-            if (sectionChange(code, section) || section != Section::Text) continue;
-            std::vector<std::string> labels;
-            const std::string rest = splitLabels(code, labels);
-            if (!rest.empty() && rest[0] != '.') lastInstr = static_cast<int>(i);
-        }
-    }
-
     std::vector<std::string> out;
     int ecalls = 0;
     auto emit = [&](const std::string& instr) {
@@ -332,9 +334,12 @@ std::vector<std::string> rewriteForPipeline(const std::vector<std::string>& line
             emit(rest);
         }
 
-        if (static_cast<int>(i) == lastInstr) emitTail();
     }
-    if (lastInstr < 0) emitTail();
+    // The source may end in a bare label (e.g. `done:`). Emit the tail AFTER
+    // that label so branch targets land on a real instruction and the program
+    // cannot jump past the generated termination sequence.
+    if (section != Section::Text) out.push_back(".text");
+    emitTail();
     return out;
 }
 
@@ -435,6 +440,28 @@ std::string kitesErrors(const fs::path& work) {
         return out;
     }
     return "";
+}
+
+// Kites diagnoses *our generated copy*, not the user's original .s file.
+// Show the actual generated instructions to make any remaining parser errors actionable.
+std::string generatedErrorLines(const std::string& diagnostic, const std::string& assembly) {
+    static const std::regex lineNumber(R"(line\s+(\d+)\s*:)", std::regex::icase);
+    std::set<size_t> numbers;
+    for (std::sregex_iterator i(diagnostic.begin(), diagnostic.end(), lineNumber), end; i != end; ++i) {
+        try { numbers.insert(static_cast<size_t>(std::stoull((*i)[1]))); } catch (...) {}
+    }
+    if (numbers.empty()) return "";
+    std::vector<std::string> lines;
+    std::istringstream in(assembly);
+    std::string line;
+    while (std::getline(in, line)) lines.push_back(line);
+    std::ostringstream out;
+    out << "  Note: Kites line numbers refer to the generated verification copy, not the input .s file.\n";
+    for (size_t n : numbers) {
+        if (n >= 1 && n <= lines.size())
+            out << "  Generated line " << n << ": " << lines[n - 1] << '\n';
+    }
+    return out.str();
 }
 
 struct Process {
@@ -555,10 +582,14 @@ RunResult runOnKites(const std::string& asmPath, const Options& options) {
     if (ec) { r.error = "cannot create temp folder: " + ec.message(); return r; }
 
     const fs::path program = work / "program.s";
+    const std::string source = readFile(asmPath);
+    if (source.empty()) { r.error = "cannot read " + asmPath; fs::remove_all(work, ec); return r; }
+    const std::string assembly = prepareForKites(source, options.vm);
     {
-        const std::string text = readFile(asmPath);
-        if (text.empty()) { r.error = "cannot read " + asmPath; fs::remove_all(work, ec); return r; }
-        std::ofstream(program) << prepareForKites(text, options.vm);
+        std::ofstream out(program, std::ios::binary);
+        out << assembly;
+        if (!out) { r.error = "cannot write generated Kites assembly at " + program.string();
+                    fs::remove_all(work, ec); return r; }
     }
 
     const Process p = runProcess({kites, program.string(), "--vm", options.vm,
@@ -569,7 +600,9 @@ RunResult runOnKites(const std::string& asmPath, const Options& options) {
     if (p.timedOut) {
         r.error = "timed out after " + std::to_string(options.timeoutSeconds) + " s (infinite loop?)";
     } else if (p.exitCode == 1) {
-        r.error = "Kites could not assemble the file:\n" + trim(p.output) + "\n" + kitesErrors(work);
+        const std::string details = kitesErrors(work);
+        r.error = "Kites could not assemble the generated verification file:\n" +
+                  trim(p.output) + "\n" + details + generatedErrorLines(p.output + "\n" + details, assembly);
     } else if (p.exitCode == 2) {
         r.error = "runtime error in Kites:\n" + trim(p.output);
     } else if (p.exitCode != 0) {
@@ -585,7 +618,13 @@ RunResult runOnKites(const std::string& asmPath, const Options& options) {
         if (r.registers.empty()) r.error = "could not read the register dump from Kites";
         else r.ok = true;
     }
-    fs::remove_all(work, ec);
+    // Opt-in debugging: ASMOPT_KEEP_KITES_TEMP=1 preserves the exact assembly
+    // and the Kites dumps, while normal runs clean up their temporary files.
+    const char* keep = std::getenv("ASMOPT_KEEP_KITES_TEMP");
+    if (!r.ok && keep && std::string(keep) != "0")
+        r.error += "\nGenerated Kites files kept in " + work.string();
+    else
+        fs::remove_all(work, ec);
     return r;
 }
 
@@ -604,11 +643,13 @@ Report compare(const RunResult& original, const std::string& optimizedPath, cons
         rep.summary = "Could not check: the ORIGINAL program failed on Kites - " + original.error;
         return rep;
     }
-    rep.ran = true;
     rep.optimized = runOnKites(optimizedPath, options);
     if (!rep.optimized.ok) {
-        rep.differences.push_back("optimized program failed on Kites: " + rep.optimized.error);
-    } else {
+        rep.summary = "Could not check: the OPTIMIZED program failed on Kites - " + rep.optimized.error;
+        return rep;
+    }
+    rep.ran = true;
+    {
         if (rep.original.output != rep.optimized.output)
             rep.differences.push_back("program output differs:\n  original : " + rep.original.output +
                                       "  optimized: " + rep.optimized.output);

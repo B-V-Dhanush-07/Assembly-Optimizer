@@ -87,6 +87,7 @@ QWidget* PassPanel::buildEvaluateBox() {
     kitesPath_ = new QLineEdit(QString::fromStdString(
         EquivalenceChecker::findKites(QCoreApplication::applicationDirPath().toStdString())));
     kitesPath_->setPlaceholderText(tr("external/kites-cli"));
+    kitesPath_->setText("external/kites-cli");
     auto* browse = new QPushButton(tr("..."));
     browse->setFixedWidth(32);
     connect(browse, &QPushButton::clicked, this, &PassPanel::browseKites);
@@ -112,8 +113,9 @@ QWidget* PassPanel::buildEvaluateBox() {
     spinTimer_->setInterval(120);
     connect(spinTimer_, &QTimer::timeout, this, &PassPanel::animate);
 
-    auto enableKites = [this](bool on) {
-        kitesPath_->setEnabled(on); vm_->setEnabled(on); eachPass_->setEnabled(on);
+    auto enableKites = [this, browse](bool on) {
+        kitesPath_->setEnabled(on); browse->setEnabled(on);
+        vm_->setEnabled(on); eachPass_->setEnabled(on);
     };
     connect(evaluate_, &QCheckBox::toggled, this, enableKites);
     enableKites(false);
@@ -147,8 +149,9 @@ QString PassPanel::kitesPath() const       { return kitesPath_->text().trimmed()
 QString PassPanel::kitesVm() const         { return vm_->currentText(); }
 
 void PassPanel::browseKites() {
-    const QString path="external/kites-cli";//hardcoded the path for now 
-    // path = QFileDialog::getOpenFileName(this, tr("Find kites-cli"), kitesPath_->text());
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Select Kites CLI executable"), kitesPath_->text().trimmed(),
+        tr("Executable files (*)"));
     if (!path.isEmpty()) kitesPath_->setText(path);
 }
 
