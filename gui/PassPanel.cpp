@@ -55,6 +55,17 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     runBtn_->setCursor(Qt::PointingHandCursor);
     connect(runBtn_, &QPushButton::clicked, this, &PassPanel::optimizeRequested);
 
+    auto* clearBtn = new QPushButton(tr("Clear all"));
+    clearBtn->setToolTip(tr("Empty the input, the optimized output, the pass log and the equivalence "
+                            "result (Ctrl+Shift+L)"));
+    clearBtn->setCursor(Qt::PointingHandCursor);
+    connect(clearBtn, &QPushButton::clicked, this, &PassPanel::clearAllRequested);
+
+    auto* cardBtn = new QPushButton(tr("RISC-V reference card"));
+    cardBtn->setToolTip(tr("Open the RISC-V reference card in this program (F2)"));
+    cardBtn->setCursor(Qt::PointingHandCursor);
+    connect(cardBtn, &QPushButton::clicked, this, &PassPanel::referenceCardRequested);
+
     summary_ = new QLabel;
     summary_->setWordWrap(true);
 
@@ -70,6 +81,8 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     layout->addWidget(group);
     layout->addWidget(buildEvaluateBox());
     layout->addWidget(runBtn_);
+    layout->addWidget(clearBtn);
+    layout->addWidget(cardBtn);
     layout->addWidget(summary_);
     layout->addWidget(legend);
     layout->addStretch(1);
@@ -93,15 +106,20 @@ QWidget* PassPanel::buildEvaluateBox() {
     auto* v = new QVBoxLayout(box);
     v->setSpacing(5);
 
-    evaluate_ = new QCheckBox(tr("Check with Kites after Optimize"));
-    evaluate_->setToolTip(tr("Run the original and the optimized program on the Kites simulator and compare "
-                             "output, data memory and the chosen registers."));
+    evalBtn_ = new QPushButton(tr("Evaluate"));
+    evalBtn_->setToolTip(tr("Run the original and the optimized program on the Kites simulator and compare "
+                            "output, data memory and the chosen registers. Runs only when pressed, on the "
+                            "result of the last Optimize."));
+    evalBtn_->setCursor(Qt::PointingHandCursor);
+    evalBtn_->setMinimumHeight(30);
+    evalBtn_->setEnabled(false);
+    connect(evalBtn_, &QPushButton::clicked, this, &PassPanel::evaluateRequested);
     eachPass_ = new QCheckBox(tr("... after every pass"));
     eachPass_->setToolTip(tr("Check after every pass that changes the code (slower) and stop at the first "
                              "pass that breaks equivalence."));
 
     regs_ = new QComboBox;
-    regs_->addItem(tr("Return regs (a0, a1)"));
+    regs_->addItem(tr("Return regs (a0/x10, a1/x11)"));
     regs_->addItem(tr("All registers (x1-x31)"));
     regs_->addItem(tr("Custom..."));
     regs_->setToolTip(tr("Which registers must hold the same value at the end"));
@@ -122,8 +140,8 @@ QWidget* PassPanel::buildEvaluateBox() {
     more->setToolTip(tr("kites-cli path, the full register list, time-out (Ctrl+,)"));
     connect(more, &QPushButton::clicked, this, [this] { emit settingsRequested(false); });
 
-    details_ = new QWidget;
-    auto* grid = new QGridLayout(details_);
+    auto* details = new QWidget;
+    auto* grid = new QGridLayout(details);
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setVerticalSpacing(5);
     grid->addWidget(eachPass_, 0, 0, 1, 2);
@@ -145,14 +163,13 @@ QWidget* PassPanel::buildEvaluateBox() {
     spinTimer_->setInterval(120);
     connect(spinTimer_, &QTimer::timeout, this, &PassPanel::animate);
 
-    v->addWidget(evaluate_);
-    v->addWidget(details_);
+    v->addWidget(details);
     v->addWidget(kitesInfo_);
     v->addWidget(more, 0, Qt::AlignLeft);
+    v->addWidget(evalBtn_);
     v->addWidget(busyBar_);
     v->addWidget(checkLabel_);
 
-    connect(evaluate_, &QCheckBox::toggled, this, &PassPanel::controlsChanged);
     connect(eachPass_, &QCheckBox::toggled, this, &PassPanel::controlsChanged);
     connect(vm_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PassPanel::controlsChanged);
     connect(regs_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
@@ -165,17 +182,14 @@ QWidget* PassPanel::buildEvaluateBox() {
 void PassPanel::setSettings(const AppSettings& s) {
     updating_ = true;
     settings_ = s;
-    evaluate_->setChecked(s.checkEquivalence);
     eachPass_->setChecked(s.eachPass);
     regs_->setCurrentIndex(static_cast<int>(s.registers));
     const int vmIndex = vm_->findText(s.vm);
     vm_->setCurrentIndex(vmIndex < 0 ? 0 : vmIndex);
-    details_->setEnabled(s.checkEquivalence);
     regsText_->setText(tr("Compared: %1").arg(s.registersText()));
 
     const QString kites = s.resolvedKitesPath();
-    if (!s.checkEquivalence)                       kitesInfo_->clear();
-    else if (kites.isEmpty())                      kitesInfo_->setText(tr("<span style='color:#d03c3c'>kites-cli not found</span> - set it in Settings"));
+    if (kites.isEmpty())                      kitesInfo_->setText(tr("<span style='color:#d03c3c'>kites-cli not found</span> - set it in Settings"));
     else if (!QFileInfo(kites).isFile())           kitesInfo_->setText(tr("<span style='color:#d03c3c'>kites-cli path is wrong</span> - fix it in Settings"));
     else                                           kitesInfo_->setText(tr("Kites: %1").arg(QFileInfo(kites).fileName()));
     kitesInfo_->setToolTip(kites);
@@ -185,7 +199,6 @@ void PassPanel::setSettings(const AppSettings& s) {
 void PassPanel::controlsChanged() {
     if (updating_) return;
     AppSettings s = settings_;
-    s.checkEquivalence = evaluate_->isChecked();
     s.eachPass         = eachPass_->isChecked();
     s.registers        = static_cast<AppSettings::Registers>(regs_->currentIndex());
     s.vm               = vm_->currentText();
@@ -203,7 +216,15 @@ std::set<std::string> PassPanel::chosenPasses() const {
 
 void PassPanel::setSummary(const QString& richText) { summary_->setText(richText); }
 
+void PassPanel::setEvaluateEnabled(bool on) {
+    evalReady_ = on;
+    evalBtn_->setEnabled(evalReady_ && !busy_);
+}
+
 void PassPanel::setChecking(bool busy) {
+    busy_ = busy;
+    evalBtn_->setEnabled(evalReady_ && !busy_);
+    evalBtn_->setText(busy ? tr("Evaluating...") : tr("Evaluate"));
     runBtn_->setEnabled(!busy);
     runBtn_->setText(busy ? tr("Checking...") : tr("Optimize"));
     busyBar_->setVisible(busy);

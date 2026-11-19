@@ -591,6 +591,16 @@ std::string describeRegisters(const std::set<std::string>& regs) {
     return out.empty() ? "none" : out;
 }
 
+std::string describeRegistersBoth(const std::set<std::string>& regs) {
+    if (regs.size() >= 31) return "all registers (x1-x31)";
+    std::vector<int> nums;
+    for (const auto& r : regs) if (xIndex(r) >= 0) nums.push_back(xIndex(r));
+    std::sort(nums.begin(), nums.end());
+    std::string out;
+    for (int n : nums) out += (out.empty() ? "" : ", ") + std::string(kAbi[n]) + " (x" + std::to_string(n) + ")";
+    return out.empty() ? "none" : out;
+}
+
 std::string findKites(const std::string& programDir) {
     if (const char* env = std::getenv("ASMOPT_KITES"))
         if (isExecutable(env)) return env;
@@ -758,14 +768,14 @@ std::string Report::toText() const {
             return it == r.registers.end() ? std::string("?") : it->second;
         };
         const std::set<std::string> regs = compared.empty() ? std::set<std::string>{"x10", "x11"} : compared;
-        out << "  compared registers: " << describeRegisters(regs) << '\n';
+        out << "  compared registers: " << describeRegistersBoth(regs) << '\n';
         if (regs.size() <= 8) {
             std::vector<std::string> ordered(regs.begin(), regs.end());
             std::sort(ordered.begin(), ordered.end(), [](const std::string& a, const std::string& b) {
                 return xIndex(a) < xIndex(b);
             });
             for (const auto& x : ordered) {
-                out << "  " << abiName(x) << " original = " << get(original, x.c_str());
+                out << "  " << abiName(x) << " (" << x << ") original = " << get(original, x.c_str());
                 if (optimized.ok) out << ", optimized = " << get(optimized, x.c_str());
                 out << '\n';
             }

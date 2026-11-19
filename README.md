@@ -141,7 +141,7 @@ choice in the GUI):
 With `--verify-each` every pass is parsed, run and written on its own, so the checker can see the code
 in between. Because each pass re-reads the previous pass's file, independent instructions can come out
 in a slightly different order than in a normal run (the instructions themselves are the same).
-In the GUI, tick **Check with Kites after Optimize** and, for the per-pass check, **... after every pass**.
+In the GUI, press **Evaluate** (in the Equivalence check box) after Optimize and, for the per-pass check, tick **... after every pass**.
 
 **Exit codes** with `--verify` / `--verify-each`: `0` equivalent, `1` optimizer error,
 `2` not equivalent or the check could not run (for example `kites-cli` not found).
@@ -183,7 +183,7 @@ The window has:
 - **Load file** / **Clear** buttons right above the input box and **Copy output** / **Save as...** above the
   output box, each with a line count,
 - the pass list and the **Optimize** button on the left, with the **Equivalence check** box under the passes:
-  tick **Check with Kites after Optimize**, optionally **... after every pass**, and choose which
+  press **Evaluate** after Optimize, optionally tick **... after every pass**, and choose which
   **Registers** must match (*Return regs (a0, a1)*, *All registers (x1-x31)* or *Custom...*) and the **VM**.
   The check runs in the background and the result is shown in the **Equivalence check** tab.
 - **Settings** (Ctrl+,): the `kites-cli` path (leave empty to find it automatically and see which one is

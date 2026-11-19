@@ -77,6 +77,9 @@ std::set<std::string> comparedRegisters(const Options& options);
 // Short human description: "a0, a1", "all registers (x1-x31)", "a0, s0, t1".
 std::string describeRegisters(const std::set<std::string>& regs);
 
+// Same, but each register in both forms: "a0 (x10), a1 (x11)".
+std::string describeRegistersBoth(const std::set<std::string>& regs);
+
 // ABI name of x<N> ("x10" -> "a0"); returns the input when it is not an x-register.
 std::string abiName(const std::string& xreg);
 

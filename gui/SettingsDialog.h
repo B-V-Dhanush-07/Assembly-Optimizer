@@ -42,7 +42,6 @@ private:
     bool updating_ = false;
 
     QTabWidget*   tabs_      = nullptr;
-    QCheckBox*    enabled_   = nullptr;
     QCheckBox*    eachPass_  = nullptr;
     QComboBox*    vm_        = nullptr;
     QRadioButton* regReturn_ = nullptr;

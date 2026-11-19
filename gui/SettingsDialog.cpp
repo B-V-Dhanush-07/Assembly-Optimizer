@@ -36,7 +36,6 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
     connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, this, [this] {
         AppSettings defaults;
-        defaults.checkEquivalence = settings_.checkEquivalence;   // keep the on/off switch as it is
         setSettings(defaults);
         emitChanged();
     });
@@ -57,8 +56,7 @@ QWidget* SettingsDialog::buildCheckPage() {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
 
-    enabled_ = new QCheckBox(tr("Check equivalence with Kites after Optimize"));
-    eachPass_ = new QCheckBox(tr("Check after every pass (slower; finds the pass that breaks it)"));
+    eachPass_ = new QCheckBox(tr("Evaluate after every pass (slower; finds the pass that breaks it)"));
     vm_ = new QComboBox;
     vm_->addItem(tr("rvss - single cycle"), "rvss");
     vm_->addItem(tr("rv5-nh-nf - 5 stage, no hazard unit, no forwarding"), "rv5-nh-nf");
@@ -75,7 +73,6 @@ QWidget* SettingsDialog::buildCheckPage() {
     rows_->setSuffix(tr(" x 8 bytes"));
     rows_->setToolTip(tr("How much of .data (from 0x10000000) is compared. 128 rows = 1 KB."));
 
-    form->addRow(enabled_);
     form->addRow(eachPass_);
     form->addRow(tr("Processor (VM):"), vm_);
     form->addRow(tr("Time-out per run:"), timeout_);
@@ -87,7 +84,6 @@ QWidget* SettingsDialog::buildCheckPage() {
     what->setWordWrap(true);
     form->addRow(what);
 
-    connect(enabled_,  &QCheckBox::toggled, this, &SettingsDialog::emitChanged);
     connect(eachPass_, &QCheckBox::toggled, this, &SettingsDialog::emitChanged);
     connect(vm_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SettingsDialog::emitChanged);
     connect(timeout_, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsDialog::emitChanged);
@@ -99,7 +95,7 @@ QWidget* SettingsDialog::buildRegistersPage() {
     auto* page = new QWidget;
     auto* v = new QVBoxLayout(page);
 
-    regReturn_ = new QRadioButton(tr("Return registers only (a0, a1) - recommended"));
+    regReturn_ = new QRadioButton(tr("Return registers only (a0/x10, a1/x11) - recommended"));
     regAll_    = new QRadioButton(tr("All registers (x1 - x31) - strict, dead registers must match too"));
     regCustom_ = new QRadioButton(tr("Only these registers:"));
     auto* group = new QButtonGroup(page);
@@ -115,11 +111,12 @@ QWidget* SettingsDialog::buildRegistersPage() {
     grid->setContentsMargins(20, 0, 0, 0);
     regBoxes_.assign(32, nullptr);
     for (int x = 1; x < 32; ++x) {
-        auto* box = new QCheckBox(QStringLiteral("%1").arg(QString::fromLatin1(kAbi[x])));
-        box->setToolTip(QStringLiteral("x%1").arg(x));
+        // both names: alias and number, e.g. "a0 (x10)"
+        auto* box = new QCheckBox(QStringLiteral("%1 (x%2)").arg(QString::fromLatin1(kAbi[x])).arg(x));
+        box->setToolTip(QStringLiteral("x%1 = %2").arg(x).arg(QString::fromLatin1(kAbi[x])));
         regBoxes_[x] = box;
         const int slot = x - 1;
-        grid->addWidget(box, slot / 6, slot % 6);
+        grid->addWidget(box, slot / 4, slot % 4);
         connect(box, &QCheckBox::toggled, this, &SettingsDialog::emitChanged);
     }
     v->addWidget(regGrid_);
@@ -138,10 +135,10 @@ QWidget* SettingsDialog::buildRegistersPage() {
         });
         quick->addWidget(b);
     };
-    addQuick(tr("a0-a7"),  "a0,a1,a2,a3,a4,a5,a6,a7");
-    addQuick(tr("s0-s11"), "s0,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11");
-    addQuick(tr("t0-t6"),  "t0,t1,t2,t3,t4,t5,t6");
-    addQuick(tr("sp, ra"), "sp,ra");
+    addQuick(tr("a0-a7 (x10-x17)"),  "a0,a1,a2,a3,a4,a5,a6,a7");
+    addQuick(tr("s0-s11 (x8,x9,x18-x27)"), "s0,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11");
+    addQuick(tr("t0-t6 (x5-x7,x28-x31)"),  "t0,t1,t2,t3,t4,t5,t6");
+    addQuick(tr("sp (x2), ra (x1)"), "sp,ra");
     auto* none = new QPushButton(tr("Clear"));
     connect(none, &QPushButton::clicked, this, [this] {
         regCustom_->setChecked(true);
@@ -166,7 +163,7 @@ QWidget* SettingsDialog::buildKitesPage() {
     auto* page = new QWidget;
     auto* v = new QVBoxLayout(page);
 
-    auto* intro = new QLabel(tr("The equivalence check runs both programs on the Kites RISC-V simulator "
+    auto* intro = new QLabel(tr("The equivalence check (Evaluate button) runs both programs on the Kites RISC-V simulator "
                                 "(<code>kites-cli</code>). Leave the path empty to find it automatically: "
                                 "$ASMOPT_KITES, next to this program, ./kites-cli, ./dist/kites-cli, "
                                 "then $PATH."));
@@ -206,7 +203,6 @@ void SettingsDialog::setCustom(const std::set<std::string>& regs) {
 void SettingsDialog::setSettings(const AppSettings& s) {
     updating_ = true;
     settings_ = s;
-    enabled_->setChecked(s.checkEquivalence);
     eachPass_->setChecked(s.eachPass);
     const int vmIndex = vm_->findData(s.vm);
     vm_->setCurrentIndex(vmIndex < 0 ? 0 : vmIndex);
@@ -218,7 +214,6 @@ void SettingsDialog::setSettings(const AppSettings& s) {
     setCustom(s.customRegisters);
     if (kites_->text() != s.kitesPath) kites_->setText(s.kitesPath);
     regGrid_->setEnabled(s.registers == AppSettings::Registers::Custom);
-    eachPass_->setEnabled(s.checkEquivalence);
     regSummary_->setText(tr("Compared: <b>%1</b>").arg(s.registersText()));
     updating_ = false;
     updateKitesStatus();
@@ -240,7 +235,6 @@ void SettingsDialog::updateKitesStatus() {
 void SettingsDialog::emitChanged() {
     if (updating_) return;
     AppSettings s = settings_;
-    s.checkEquivalence = enabled_->isChecked();
     s.eachPass         = eachPass_->isChecked();
     s.vm               = vm_->currentData().toString();
     s.timeoutSeconds   = timeout_->value();

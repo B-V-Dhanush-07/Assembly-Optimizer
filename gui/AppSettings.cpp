@@ -16,7 +16,7 @@ std::set<std::string> AppSettings::chosenRegisters() const {
 }
 
 QString AppSettings::registersText() const {
-    return QString::fromStdString(EquivalenceChecker::describeRegisters(chosenRegisters()));
+    return QString::fromStdString(EquivalenceChecker::describeRegistersBoth(chosenRegisters()));
 }
 
 QString AppSettings::resolvedKitesPath() const {
@@ -38,7 +38,6 @@ EquivalenceChecker::Options AppSettings::checkOptions() const {
 AppSettings AppSettings::load() {
     QSettings s;
     AppSettings a;
-    a.checkEquivalence = s.value("check/enabled", a.checkEquivalence).toBool();
     a.eachPass         = s.value("check/eachPass", a.eachPass).toBool();
     a.vm               = s.value("check/vm", a.vm).toString();
     a.kitesPath        = s.value("check/kitesPath", a.kitesPath).toString();
@@ -56,7 +55,6 @@ AppSettings AppSettings::load() {
 
 void AppSettings::save() const {
     QSettings s;
-    s.setValue("check/enabled", checkEquivalence);
     s.setValue("check/eachPass", eachPass);
     s.setValue("check/vm", vm);
     s.setValue("check/kitesPath", kitesPath);

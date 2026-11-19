@@ -28,6 +28,7 @@
 #include "DiffUtil.h"
 #include "EditorPane.h"
 #include "HelpDialog.h"
+#include "ReferenceCardDialog.h"
 #include "SettingsDialog.h"
 #include "PassPanel.h"
 #include "Optimizer.h"
@@ -51,15 +52,19 @@ MainWindow::~MainWindow() = default;
 //build's all 4 pane's and splitters
 void MainWindow::buildLayout() {
     passes_ = new PassPanel;
+    // the two code boxes get line numbers
     input_  = new EditorPane(tr("Input"), false,
-                             tr("Open a RISC-V .s file (Ctrl+O) or paste assembly here."));
+                             tr("Open a RISC-V .s file (Ctrl+O) or paste assembly here."), true);
     output_ = new EditorPane(tr("Optimized output"), true,
-                             tr("The optimized assembly appears here after you press Optimize."));
+                             tr("The optimized assembly appears here after you press Optimize."), true);
     log_    = new EditorPane(QString(), true, tr("What every pass changed appears here after Optimize."));
     check_  = new EditorPane(QString(), true,
-                             tr("Tick \"Check with Kites after Optimize\" in the left column and press Optimize."));
+                             tr("Press Optimize, then press Evaluate in the left column to check the result on Kites."));
 
     connect(passes_, &PassPanel::optimizeRequested, this, &MainWindow::optimize);
+    connect(passes_, &PassPanel::evaluateRequested,     this, &MainWindow::evaluate);
+    connect(passes_, &PassPanel::clearAllRequested,     this, &MainWindow::clearAll);
+    connect(passes_, &PassPanel::referenceCardRequested, this, &MainWindow::openReferenceCard);
     connect(passes_, &PassPanel::settingsEdited,    this, &MainWindow::applySettings);
     connect(passes_, &PassPanel::settingsRequested, this, &MainWindow::openSettings);
     connect(input_,  &EditorPane::textEdited,       this, &MainWindow::inputEdited);
@@ -136,6 +141,22 @@ void MainWindow::buildActions() {
     runAct->setToolTip(tr("Run the ticked passes (Ctrl+R / F5)"));
     connect(runAct, &QAction::triggered, this, &MainWindow::optimize);
 
+    auto* evalAct = new QAction(st->standardIcon(QStyle::SP_DialogApplyButton), tr("&Evaluate (Kites)"), this);
+    evalAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
+    evalAct->setToolTip(tr("Check the last Optimize result on the Kites simulator (Ctrl+E)"));
+    connect(evalAct, &QAction::triggered, this, &MainWindow::evaluate);
+
+    auto* clearAct = new QAction(st->standardIcon(QStyle::SP_DialogResetButton), tr("C&lear all"), this);
+    clearAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+L")));
+    clearAct->setToolTip(tr("Empty input, output, pass log and check result (Ctrl+Shift+L)"));
+    connect(clearAct, &QAction::triggered, this, &MainWindow::clearAll);
+
+    auto* cardAct = new QAction(st->standardIcon(QStyle::SP_FileIcon), tr("RISC-V &reference card"), this);
+    cardAct->setShortcut(QKeySequence(Qt::Key_F2));
+    cardAct->setIconText(tr("Ref. card"));
+    cardAct->setToolTip(tr("Open the RISC-V reference card (F2)"));
+    connect(cardAct, &QAction::triggered, this, &MainWindow::openReferenceCard);
+
     auto* settingsAct = new QAction(st->standardIcon(QStyle::SP_FileDialogContentsView), tr("&Settings..."), this);
     settingsAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     settingsAct->setMenuRole(QAction::PreferencesRole);
@@ -158,11 +179,13 @@ void MainWindow::buildActions() {
     fileMenu->addAction(openAct);
     fileMenu->addAction(saveAct);
     fileMenu->addAction(copyAct);
+    fileMenu->addAction(clearAct);
     fileMenu->addSeparator();
     fileMenu->addAction(quitAct);
 
     QMenu* runMenu = menuBar()->addMenu(tr("&Run"));
     runMenu->addAction(runAct);
+    runMenu->addAction(evalAct);
 
     QMenu* settingsMenu = menuBar()->addMenu(tr("&Settings"));
     settingsMenu->addAction(settingsAct);
@@ -170,6 +193,7 @@ void MainWindow::buildActions() {
 
     QMenu* helpMenu = menuBar()->addMenu(tr("&Help"));
     helpMenu->addAction(helpAct);
+    helpMenu->addAction(cardAct);
     helpMenu->addSeparator();
     helpMenu->addAction(aboutAct);
 
@@ -181,12 +205,15 @@ void MainWindow::buildActions() {
     bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     bar->addAction(openAct);
     bar->addAction(runAct);
+    bar->addAction(evalAct);
     bar->addSeparator();
     bar->addAction(saveAct);
     bar->addAction(copyAct);
+    bar->addAction(clearAct);
     auto* spacer = new QWidget;
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     bar->addWidget(spacer);
+    bar->addAction(cardAct);
     bar->addAction(settingsAct);
     bar->addAction(helpAct);
 }
@@ -209,6 +236,41 @@ void MainWindow::openSettings(bool registersPage) {
     settingsDialog_->show();
     settingsDialog_->raise();
     settingsDialog_->activateWindow();
+}
+
+void MainWindow::openReferenceCard() {
+    if (!cardDialog_) cardDialog_ = new ReferenceCardDialog(this);
+    cardDialog_->show();
+    cardDialog_->raise();
+    cardDialog_->activateWindow();
+}
+
+void MainWindow::clearAll() {
+    if (checking_) {
+        statusBar()->showMessage(tr("Evaluation is running - wait for it to finish, then Clear all."));
+        return;
+    }
+    if (!input_->text().isEmpty() || !output_->text().isEmpty()) {
+        const auto answer = QMessageBox::question(this, tr("Clear all"),
+            tr("Clear the input, the optimized output, the pass log and the equivalence result?"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes) return;
+    }
+    input_->clear();      // also fires inputEdited(), which bumps the edit revision
+    output_->clear();
+    log_->clear();
+    check_->clear();
+    passes_->setCheckResult(QString());
+    passes_->setSummary(QString());
+    haveResult_ = false;
+    lastOriginal_.clear();
+    lastOptimized_.clear();
+    lastPasses_.clear();
+    passes_->setEvaluateEnabled(false);
+    ++editRevision_;
+    currentPath_.clear();
+    setWindowTitle(tr("RISC-V Assembly Optimizer"));
+    statusBar()->showMessage(tr("Cleared."));
 }
 
 void MainWindow::openHelp() {
@@ -241,6 +303,8 @@ bool MainWindow::loadFile(const QString& path) {
     check_->clear();
     passes_->setCheckResult(QString());
     passes_->setSummary(QString());
+    haveResult_ = false;
+    passes_->setEvaluateEnabled(false);
     ++editRevision_;
     currentPath_ = path;
     setWindowTitle(tr("RISC-V Assembly Optimizer - %1").arg(QFileInfo(path).fileName()));
@@ -289,6 +353,7 @@ void MainWindow::inputEdited() {
     input_->clearHighlights();
     check_->clear();
     passes_->setCheckResult(QString());
+    passes_->setEvaluateEnabled(false);   // the output no longer belongs to this input
     if (!output_->text().isEmpty()) {
         statusBar()->showMessage(tr("Input changed - press Optimize to refresh the output."));
     }
@@ -305,6 +370,8 @@ void MainWindow::optimize() {
     }
     check_->clear();
     passes_->setCheckResult(QString());
+    haveResult_ = false;
+    passes_->setEvaluateEnabled(false);
     QString text = input_->text();
     if (text.trimmed().isEmpty()) {
         statusBar()->showMessage(tr("Nothing to optimize - open a file or paste assembly first."));
@@ -382,16 +449,40 @@ void MainWindow::optimize() {
                             .arg(before).arg(after)
                             .arg(after - before > 0 ? QStringLiteral("+") : QString())
                             .arg(after - before));
-    statusBar()->showMessage(tr("Done - %1 pass(es) run.").arg(static_cast<int>(chosen.size())));
-    if (settings_.checkEquivalence) startEquivalenceCheck(inPath, outPath, chosen);
-    else passes_->setCheckResult(QString());
+
+    // remember this pair: the Evaluate button checks exactly it, whenever it is pressed
+    lastOriginal_   = text;
+    lastOptimized_  = outText;
+    lastPasses_     = chosen;
+    resultRevision_ = editRevision_;
+    haveResult_     = true;
+    passes_->setEvaluateEnabled(true);
+    passes_->setCheckResult(QString());
+    statusBar()->showMessage(tr("Done - %1 pass(es) run. Press Evaluate to check it on Kites.")
+                                 .arg(static_cast<int>(chosen.size())));
 }
 
-void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& outPath,
-                                       const std::set<std::string>& passes) {
+// The Evaluate button: runs the Kites check only now, on the result of the last Optimize.
+void MainWindow::evaluate() {
+    if (checking_) {
+        statusBar()->showMessage(tr("An evaluation is already running."));
+        return;
+    }
+    if (!haveResult_ || lastOptimized_.isEmpty()) {
+        statusBar()->showMessage(tr("Nothing to evaluate - press Optimize first."));
+        return;
+    }
+    if (resultRevision_ != editRevision_) {
+        statusBar()->showMessage(tr("Input changed since the last Optimize - press Optimize again, then Evaluate."));
+        return;
+    }
+    startEquivalenceCheck();
+}
+
+void MainWindow::startEquivalenceCheck() {
     if (checking_) return;
 
-    // The optimize() temp dir is deleted when optimize() returns: keep our own copies.
+    // Private copies of the pair being evaluated, written when Evaluate is pressed.
     checkDir_ = std::make_unique<QTemporaryDir>();
     if (!checkDir_->isValid()) {
         check_->setText(tr("Could not check: failed to create verification temporary directory."));
@@ -400,12 +491,19 @@ void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& out
     }
     const QString a = checkDir_->filePath(QStringLiteral("original.s"));
     const QString b = checkDir_->filePath(QStringLiteral("optimized.s"));
-    if (!QFile::copy(inPath, a) || !QFile::copy(outPath, b)) {
-        check_->setText(tr("Could not check: failed to copy assembly files for Kites."));
+    auto writeFile = [](const QString& path, const QString& text) {
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+        f.write(text.toUtf8());
+        return true;
+    };
+    if (!writeFile(a, lastOriginal_) || !writeFile(b, lastOptimized_)) {
+        check_->setText(tr("Could not check: failed to write assembly files for Kites."));
         passes_->setCheckResult(tr("Could not check"));
         checkDir_.reset();
         return;
     }
+    const std::set<std::string> passes = lastPasses_;
     checkRevision_ = editRevision_;
 
     // a copy: changing the settings while this check runs only affects the next one

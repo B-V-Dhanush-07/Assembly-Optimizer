@@ -11,15 +11,16 @@
 class QHBoxLayout;
 class QIcon;
 class QLabel;
-class QPlainTextEdit;
+class CodeEditor;
 class QToolButton;
 
 class EditorPane : public QWidget {
     Q_OBJECT
 
 public:
+    // lineNumbers: show a line-number gutter (used for the input and output code boxes).
     EditorPane(const QString& title, bool readOnly, const QString& placeholder,
-               QWidget* parent = nullptr);
+               bool lineNumbers = false, QWidget* parent = nullptr);
 
     QString text() const;
     void    setText(const QString& text);
@@ -38,7 +39,7 @@ signals:
 private:
     void updateInfo();
 
-    QPlainTextEdit* edit_    = nullptr;
+    CodeEditor*     edit_    = nullptr;
     QHBoxLayout*    header_  = nullptr;
     QLabel*         info_    = nullptr;   // "12 lines"
 };

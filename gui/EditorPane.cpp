@@ -1,5 +1,7 @@
 #include "EditorPane.h"
 
+#include "CodeEditor.h"
+
 #include <QFontDatabase>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -14,9 +16,11 @@
 #include <QTextEdit>
 #include <QVBoxLayout>
 
-EditorPane::EditorPane(const QString& title, bool readOnly, const QString& placeholder,QWidget* parent)
+EditorPane::EditorPane(const QString& title, bool readOnly, const QString& placeholder,
+                       bool lineNumbers, QWidget* parent)
     : QWidget(parent) {
-    edit_ = new QPlainTextEdit;
+    edit_ = new CodeEditor;
+    edit_->showLineNumbers(lineNumbers);
     edit_->setReadOnly(readOnly);
     edit_->setPlaceholderText(placeholder);
     edit_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));

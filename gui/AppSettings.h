@@ -14,8 +14,7 @@
 struct AppSettings {
     enum class Registers { Return, All, Custom };
 
-    bool      checkEquivalence = false;   // run Kites after Optimize
-    bool      eachPass         = false;   // ... after every pass
+    bool      eachPass         = false;   // Evaluate checks after every pass
     QString   vm               = QStringLiteral("rvss");
     QString   kitesPath;                  // empty = find it automatically
     Registers registers        = Registers::Return;
