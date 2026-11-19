@@ -21,18 +21,24 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
+#include <QStyle>
 #include <QToolBar>
+#include <QToolButton>
 
 #include "DiffUtil.h"
 #include "EditorPane.h"
+#include "HelpDialog.h"
+#include "SettingsDialog.h"
 #include "PassPanel.h"
 #include "Optimizer.h"
 #include "../src/EquivalenceChecker.h"
 #include "../src/StepVerifier.h"
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+    settings_ = AppSettings::load();
     buildLayout();
     buildActions();
+    passes_->setSettings(settings_);
     setWindowTitle(tr("RISC-V Assembly Optimizer"));
     resize(1400, 820);
     statusBar()->showMessage(tr("Ready."));
@@ -49,12 +55,30 @@ void MainWindow::buildLayout() {
                              tr("Open a RISC-V .s file (Ctrl+O) or paste assembly here."));
     output_ = new EditorPane(tr("Optimized output"), true,
                              tr("The optimized assembly appears here after you press Optimize."));
-    log_    = new EditorPane(tr("Pass log"), true, QString());
-    check_  = new EditorPane(tr("Equivalence check (Kites)"), true,
-                             tr("Tick \"Check equivalence with Kites\" and press Optimize."));
+    log_    = new EditorPane(QString(), true, tr("What every pass changed appears here after Optimize."));
+    check_  = new EditorPane(QString(), true,
+                             tr("Tick \"Check with Kites after Optimize\" in the left column and press Optimize."));
 
     connect(passes_, &PassPanel::optimizeRequested, this, &MainWindow::optimize);
+    connect(passes_, &PassPanel::settingsEdited,    this, &MainWindow::applySettings);
+    connect(passes_, &PassPanel::settingsRequested, this, &MainWindow::openSettings);
     connect(input_,  &EditorPane::textEdited,       this, &MainWindow::inputEdited);
+
+    // buttons right above the boxes they act on
+    QStyle* st = style();
+    connect(input_->addHeaderButton(st->standardIcon(QStyle::SP_DialogOpenButton), tr("Load file"),
+                                    tr("Open a .s file into the input box (Ctrl+O)")),
+            &QToolButton::clicked, this, &MainWindow::openFile);
+    connect(input_->addHeaderButton(st->standardIcon(QStyle::SP_DialogResetButton), tr("Clear"),
+                                    tr("Empty the input box")),
+            &QToolButton::clicked, this, [this] { input_->clear(); currentPath_.clear();
+                                                  setWindowTitle(tr("RISC-V Assembly Optimizer")); });
+    connect(output_->addHeaderButton(st->standardIcon(QStyle::SP_FileDialogDetailedView), tr("Copy output"),
+                                     tr("Copy the optimized code to the clipboard (Ctrl+Shift+C)")),
+            &QToolButton::clicked, this, &MainWindow::copyOutput);
+    connect(output_->addHeaderButton(st->standardIcon(QStyle::SP_DialogSaveButton), tr("Save as..."),
+                                     tr("Save the optimized code to a file (Ctrl+S)")),
+            &QToolButton::clicked, this, &MainWindow::saveOutput);
 
     //splitter b/w input and output panes
     auto* editors = new QSplitter(Qt::Horizontal);
@@ -82,45 +106,125 @@ void MainWindow::buildLayout() {
     setCentralWidget(outer);
 }
 
-//build's top bar
+// menu bar + toolbar
 void MainWindow::buildActions() {
-    auto* openAct = new QAction(tr("&Select File..."), this);
+    QStyle* st = style();
+
+    auto* openAct = new QAction(st->standardIcon(QStyle::SP_DialogOpenButton), tr("&Open..."), this);
     openAct->setShortcut(QKeySequence::Open);
+    openAct->setToolTip(tr("Load a .s file (Ctrl+O)"));
     connect(openAct, &QAction::triggered, this, &MainWindow::openFile);
 
-    auto* saveAct = new QAction(tr("&Save output as..."), this);
+    auto* saveAct = new QAction(st->standardIcon(QStyle::SP_DialogSaveButton), tr("&Save output as..."), this);
     saveAct->setShortcut(QKeySequence::Save);
+    saveAct->setIconText(tr("Save"));
     connect(saveAct, &QAction::triggered, this, &MainWindow::saveOutput);
 
-    auto* copyAct = new QAction(tr("&Copy output"), this);
+    auto* copyAct = new QAction(st->standardIcon(QStyle::SP_FileDialogDetailedView), tr("&Copy output"), this);
+    copyAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+C")));
+    copyAct->setIconText(tr("Copy"));
     connect(copyAct, &QAction::triggered, this, &MainWindow::copyOutput);
 
     auto* quitAct = new QAction(tr("&Quit"), this);
     quitAct->setShortcut(QKeySequence::Quit);
+    quitAct->setMenuRole(QAction::QuitRole);
     connect(quitAct, &QAction::triggered, this, &QWidget::close);
 
-    auto* runAct = new QAction(tr("&Optimize"), this);
+    auto* runAct = new QAction(st->standardIcon(QStyle::SP_MediaPlay), tr("&Optimize"), this);
     runAct->setShortcuts(QList<QKeySequence>() << QKeySequence(QStringLiteral("Ctrl+R"))
                                                << QKeySequence(Qt::Key_F5));
+    runAct->setToolTip(tr("Run the ticked passes (Ctrl+R / F5)"));
     connect(runAct, &QAction::triggered, this, &MainWindow::optimize);
 
-    // QMenu* fileMenu = menuBar()->addMenu(tr("&File"));
-    // fileMenu->addAction(openAct);
-    // fileMenu->addAction(saveAct);
-    // fileMenu->addAction(copyAct);
-    // fileMenu->addSeparator();
-    // fileMenu->addAction(quitAct);
+    auto* settingsAct = new QAction(st->standardIcon(QStyle::SP_FileDialogContentsView), tr("&Settings..."), this);
+    settingsAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
+    settingsAct->setMenuRole(QAction::PreferencesRole);
+    settingsAct->setToolTip(tr("Equivalence check, registers, kites-cli path (Ctrl+,)"));
+    connect(settingsAct, &QAction::triggered, this, [this] { openSettings(false); });
 
-    // QMenu* runMenu = menuBar()->addMenu(tr("&Run"));
-    // runMenu->addAction(runAct);
+    auto* regsAct = new QAction(tr("Choose &registers to compare..."), this);
+    connect(regsAct, &QAction::triggered, this, [this] { openSettings(true); });
+
+    auto* helpAct = new QAction(st->standardIcon(QStyle::SP_DialogHelpButton), tr("&Help"), this);
+    helpAct->setShortcut(QKeySequence::HelpContents);
+    helpAct->setToolTip(tr("Quick start, passes, shortcuts (F1)"));
+    connect(helpAct, &QAction::triggered, this, &MainWindow::openHelp);
+
+    auto* aboutAct = new QAction(tr("&About"), this);
+    aboutAct->setMenuRole(QAction::AboutRole);
+    connect(aboutAct, &QAction::triggered, this, &MainWindow::about);
+
+    QMenu* fileMenu = menuBar()->addMenu(tr("&File"));
+    fileMenu->addAction(openAct);
+    fileMenu->addAction(saveAct);
+    fileMenu->addAction(copyAct);
+    fileMenu->addSeparator();
+    fileMenu->addAction(quitAct);
+
+    QMenu* runMenu = menuBar()->addMenu(tr("&Run"));
+    runMenu->addAction(runAct);
+
+    QMenu* settingsMenu = menuBar()->addMenu(tr("&Settings"));
+    settingsMenu->addAction(settingsAct);
+    settingsMenu->addAction(regsAct);
+
+    QMenu* helpMenu = menuBar()->addMenu(tr("&Help"));
+    helpMenu->addAction(helpAct);
+    helpMenu->addSeparator();
+    helpMenu->addAction(aboutAct);
 
     QToolBar* bar = addToolBar(tr("Main"));
+    bar->setObjectName(QStringLiteral("mainToolbar"));
     bar->setMovable(false);
+    bar->setFloatable(false);
+    bar->setIconSize(QSize(18, 18));
+    bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     bar->addAction(openAct);
     bar->addAction(runAct);
+    bar->addSeparator();
     bar->addAction(saveAct);
     bar->addAction(copyAct);
-    bar->addAction(quitAct);
+    auto* spacer = new QWidget;
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    bar->addWidget(spacer);
+    bar->addAction(settingsAct);
+    bar->addAction(helpAct);
+}
+
+void MainWindow::applySettings(const AppSettings& settings) {
+    settings_ = settings;
+    settings_.save();
+    passes_->setSettings(settings_);
+    if (settingsDialog_) settingsDialog_->setSettings(settings_);
+    if (checking_) statusBar()->showMessage(tr("Settings saved - they apply to the next run."), 4000);
+}
+
+void MainWindow::openSettings(bool registersPage) {
+    if (!settingsDialog_) {
+        settingsDialog_ = new SettingsDialog(this);
+        connect(settingsDialog_, &SettingsDialog::changed, this, &MainWindow::applySettings);
+    }
+    settingsDialog_->setSettings(settings_);
+    if (registersPage) settingsDialog_->showRegistersPage();
+    settingsDialog_->show();
+    settingsDialog_->raise();
+    settingsDialog_->activateWindow();
+}
+
+void MainWindow::openHelp() {
+    if (!helpDialog_) helpDialog_ = new HelpDialog(this);
+    helpDialog_->show();
+    helpDialog_->raise();
+    helpDialog_->activateWindow();
+}
+
+void MainWindow::about() {
+    QMessageBox::about(this, tr("About"),
+        tr("<h3>RISC-V Assembly Optimizer</h3>"
+           "<p>Optimizes RISC-V assembly with classic compiler passes (constant propagation, copy "
+           "propagation, common subexpressions, dead code, loop-invariant motion, unrolling, "
+           "scheduling, ...) and checks the result on the Kites simulator.</p>"
+           "<p>Built with Qt %1.</p>").arg(QString::fromLatin1(qVersion())));
 }
 
 // file handling
@@ -279,7 +383,7 @@ void MainWindow::optimize() {
                             .arg(after - before > 0 ? QStringLiteral("+") : QString())
                             .arg(after - before));
     statusBar()->showMessage(tr("Done - %1 pass(es) run.").arg(static_cast<int>(chosen.size())));
-    if (passes_->evaluateChecked()) startEquivalenceCheck(inPath, outPath, chosen);
+    if (settings_.checkEquivalence) startEquivalenceCheck(inPath, outPath, chosen);
     else passes_->setCheckResult(QString());
 }
 
@@ -304,15 +408,15 @@ void MainWindow::startEquivalenceCheck(const QString& inPath, const QString& out
     }
     checkRevision_ = editRevision_;
 
-    EquivalenceChecker::Options options;
-    options.kitesPath = passes_->kitesPath().toStdString();
-    options.vm        = passes_->kitesVm().toStdString();
+    // a copy: changing the settings while this check runs only affects the next one
+    const EquivalenceChecker::Options options = settings_.checkOptions();
 
     checking_ = true;
     passes_->setChecking(true);
-    const bool eachPass = passes_->eachPassChecked() && !passes.empty();
-    check_->setText((eachPass ? tr("Checking every pass on Kites (%1)...") : tr("Checking equivalence on Kites (%1)..."))
-                        .arg(passes_->kitesVm()));
+    const bool eachPass = settings_.eachPass && !passes.empty();
+    check_->setText((eachPass ? tr("Checking every pass on Kites (%1), comparing %2...")
+                              : tr("Checking equivalence on Kites (%1), comparing %2..."))
+                        .arg(settings_.vm, settings_.registersText()));
     tabs_->setCurrentWidget(check_);
     statusBar()->showMessage(tr("Checking equivalence on Kites..."));
 

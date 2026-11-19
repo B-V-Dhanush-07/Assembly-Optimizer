@@ -2,6 +2,7 @@
 #define EQUIVALENCE_CHECKER_H
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,9 +20,10 @@
      - both programs assemble and finish without a runtime error or a time-out
      - the program output (ecall print / exit lines that Kites prints)
      - the data section (memory starting at 0x10000000, where Kites puts .data)
-     - the return registers a0 and a1
-   Other registers are only reported as notes: the optimizer is allowed to change
-   registers that are dead at the end (for example dead code elimination).
+     - the chosen registers (Options::registers; default: the return registers a0 and a1)
+   Registers that are not chosen are only reported as notes: the optimizer is allowed to
+   change registers that are dead at the end (for example dead code elimination).
+   Choose "all" (x1..x31) for a strict check, or any list such as "a0,a1,s0,s1".
 
    Kites starts at the first instruction with every register 0 and stops when the PC runs
    past the last one. A program whose entry is `main` (or `_start`) ending in `ret` would
@@ -61,7 +63,22 @@ struct Options {
     std::string vm = "rvss";      // rvss | rv5-nh-nf | rv5-h-nf | rv5-nh-f | rv5-h-f
     int timeoutSeconds = 10;      // per run
     int dataRows = 128;           // 8-byte rows of .data to compare (128 rows = 1 KB)
+    // Registers that must match, as "x<N>" names. Empty = a0 and a1 (x10, x11).
+    std::set<std::string> registers;
 };
+
+// Parses a register choice: "ret" / "return" (a0,a1), "all" (x1..x31), or a comma list of
+// ABI or x-names ("a0,s1,x5", "fp" = s0). Returns false and fills 'error' for an unknown name.
+bool parseRegisterList(const std::string& list, std::set<std::string>* out, std::string* error = nullptr);
+
+// The registers that are compared for these options (fills in the a0/a1 default).
+std::set<std::string> comparedRegisters(const Options& options);
+
+// Short human description: "a0, a1", "all registers (x1-x31)", "a0, s0, t1".
+std::string describeRegisters(const std::set<std::string>& regs);
+
+// ABI name of x<N> ("x10" -> "a0"); returns the input when it is not an x-register.
+std::string abiName(const std::string& xreg);
 
 // What one Kites run produced.
 struct RunResult {
@@ -80,6 +97,7 @@ struct Report {
     std::vector<std::string> notes;         // harmless differences (dead registers)
     RunResult original;
     RunResult optimized;
+    std::set<std::string> compared;         // registers that had to match ("x10", ...)
 
     std::string toText() const;             // summary + differences + notes
 };

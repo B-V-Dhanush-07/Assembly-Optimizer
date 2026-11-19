@@ -34,6 +34,7 @@ make clean
 
 ```
 ./dist/asmopt-cli <input.s> <output.s> [passes] [--verify | --verify-each] [--kites PATH] [--vm NAME]
+                  [--regs ret|all|LIST] [--timeout S]
 ```
 
 | Argument | Meaning |
@@ -45,6 +46,8 @@ make clean
 | `--verify-each` | Check on Kites after **every pass** that changes the code, and stop at the first pass that breaks equivalence |
 | `--kites PATH` | Where `kites-cli` is. Default: `$ASMOPT_KITES`, then next to `asmopt-cli` (and up to 3 folders above it), then `./kites-cli`, `./dist/kites-cli`, then `$PATH` |
 | `--vm NAME` | Kites processor to run on: `rvss` (default), `rv5-nh-nf`, `rv5-h-nf`, `rv5-nh-f`, `rv5-h-f` |
+| `--regs LIST` | Which registers must end with the same value: `ret` = `a0`,`a1` (default), `all` = `x1`..`x31`, or a comma list of ABI / x-names such as `a0,a1,s0,s1` or `x8,x9` |
+| `--timeout S` | Seconds one Kites run may take before it counts as an infinite loop (default 10) |
 
 With no `passes` argument, the file is rewritten unchanged. This is a quick round-trip check.
 
@@ -116,10 +119,16 @@ time-out after 10 s), and must end with:
 
 - the same program output (the `ecall` print / exit lines; `rvss` only, see below),
 - the same data memory (1 KB from `0x10000000`, where Kites puts `.data`),
-- the same `a0` and `a1`.
+- the same values in the **compared registers**: `a0` and `a1` by default.
 
 Other registers may differ. They are listed as notes, because a pass like `dce` is allowed to change
-registers that are dead when the program ends.
+registers that are dead when the program ends. To compare more, use `--regs` (or the **Registers**
+choice in the GUI):
+
+```
+./dist/asmopt-cli in.s out.s all --verify --regs all             # strict: x1..x31 must all match
+./dist/asmopt-cli in.s out.s all --verify --regs a0,a1,s0,s1     # results plus two saved registers
+```
 
 **`--verify` vs `--verify-each`.**
 
@@ -132,7 +141,7 @@ registers that are dead when the program ends.
 With `--verify-each` every pass is parsed, run and written on its own, so the checker can see the code
 in between. Because each pass re-reads the previous pass's file, independent instructions can come out
 in a slightly different order than in a normal run (the instructions themselves are the same).
-In the GUI, tick **Check equivalence with Kites** and, for the per-pass check, **... after every pass**.
+In the GUI, tick **Check with Kites after Optimize** and, for the per-pass check, **... after every pass**.
 
 **Exit codes** with `--verify` / `--verify-each`: `0` equivalent, `1` optimizer error,
 `2` not equivalent or the check could not run (for example `kites-cli` not found).
@@ -168,9 +177,21 @@ itself is unchanged.
 
 The optional `file.s` is opened on start. In the window you can tick the passes you want (the same ones as the CLI), run them, and compare the original with the optimized code.
 
-The **Evaluate** box runs the Kites equivalence check after Optimize: tick **Check equivalence with Kites**,
-choose the `kites-cli` path and the VM, and optionally **... after every pass**. The check runs in the
-background and the result is shown in the **Equivalence check** tab.
+The window has:
+
+- a **menu bar** (File, Run, Settings, Help) and a **toolbar** (Open, Optimize, Save, Copy ... Settings, Help),
+- **Load file** / **Clear** buttons right above the input box and **Copy output** / **Save as...** above the
+  output box, each with a line count,
+- the pass list and the **Optimize** button on the left, with the **Equivalence check** box under the passes:
+  tick **Check with Kites after Optimize**, optionally **... after every pass**, and choose which
+  **Registers** must match (*Return regs (a0, a1)*, *All registers (x1-x31)* or *Custom...*) and the **VM**.
+  The check runs in the background and the result is shown in the **Equivalence check** tab.
+- **Settings** (Ctrl+,): the `kites-cli` path (leave empty to find it automatically and see which one is
+  used), the full register list with quick picks (a0-a7, s0-s11, t0-t6, sp/ra), the VM, the time-out and how
+  much data memory is compared. The window is not modal and changes apply at once, so you can change
+  settings while the optimizer or a check is running; a run that already started keeps its settings, the
+  next one uses the new values. Settings are remembered between runs.
+- **Help** (F1): quick start, a table of the passes, how the equivalence check works, and the shortcuts.
 
 ## Build the GUI as a Linux AppImage
 
@@ -335,7 +356,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | File | What it does |
 |------|--------------|
 | `PassManager.h/.cpp` | Runs the chosen passes in a fixed order and repeats the whole sequence until the code stops changing (max 10 rounds). Used by both the CLI and the GUI. With an `afterPass` hook set, it runs every pass as its own step and calls the hook with the code after each pass that changed something. |
-| `EquivalenceChecker.h/.cpp` | Runs a `.s` file on `kites-cli` and compares two runs (program output, data memory, `a0`/`a1`). Prepares the copy given to Kites: start-up stub, label and directive fixes, and for the `rv5-*` VMs the `ecall`, `li`/`la` and hazard-padding rewrites (`--verify`). |
+| `EquivalenceChecker.h/.cpp` | Runs a `.s` file on `kites-cli` and compares two runs (program output, data memory, the chosen registers - `a0`/`a1` by default, see `--regs`). Prepares the copy given to Kites: start-up stub, label and directive fixes, and for the `rv5-*` VMs the `ecall`, `li`/`la` and hazard-padding rewrites (`--verify`). |
 | `StepVerifier.h/.cpp` | Runs the original on Kites once, then the passes one at a time through the pass manager hook, and compares the code after every changing pass with the original. Stops at the first pass that breaks equivalence (`--verify-each`). |
 | `Parser.h/.cpp` | Reads the `.s` file line by line and sorts each line into a comment, directive, label or instruction. It also notes whether the file uses `x5`-style or `t0`-style register names. |
 | `AssemblyWriter.h/.cpp` | Writes the optimized program back to a `.s` file. Instructions come from the CFG; comments, directives and data labels come from the original lines and are put back in the right places. |
@@ -414,9 +435,12 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 | File | What it does |
 |------|--------------|
 | `main.cpp` | GUI entry point. Starts the Qt application and opens the file given on the command line, if any. |
-| `MainWindow.h/.cpp` | The main window. Holds the menu and toolbar, puts the panels together, and runs the optimizer when you press Optimize. |
-| `PassPanel.h/.cpp` | The list of tick boxes for the passes, with the Optimize button and the summary below it. |
-| `EditorPane.h/.cpp` | A text box that shows the input or output code and can highlight lines. |
+| `MainWindow.h/.cpp` | The main window. Holds the menu bar and toolbar, puts the panels together, opens Settings / Help, and runs the optimizer and the Kites check. |
+| `PassPanel.h/.cpp` | The list of tick boxes for the passes, the Optimize button and summary, and the compact Equivalence check box (on/off, every pass, registers, VM). |
+| `EditorPane.h/.cpp` | A text box with a header row (title, line count, buttons such as Load file / Copy output) that shows the input or output code and can highlight lines. |
+| `AppSettings.h/.cpp` | All equivalence-check settings in one struct, saved with QSettings, turned into `EquivalenceChecker::Options`. |
+| `SettingsDialog.h/.cpp` | The Settings window: check on/off, VM, time-out, data size, the register list, the `kites-cli` path. |
+| `HelpDialog.h/.cpp` | The Help window: quick start, passes, equivalence check, shortcuts. |
 | `Optimizer.h/.cpp` | Connects the GUI to the pass manager. It lists the passes, parses a pass list, runs the optimizer and captures its log. |
 | `DiffUtil.h/.cpp` | Compares the input and output line by line (to colour the changes) and counts instructions. |
 

@@ -1,4 +1,4 @@
-// Usage: asmopt-cli <input.s> <output.s> [passes] [--verify] [--kites PATH] [--vm NAME] [--cycles] [--regs STYLE]
+// Usage: asmopt-cli <input.s> <output.s> [passes] [--verify] [--kites PATH] [--vm NAME] [--regs LIST] [--timeout S]
 //   passes = comma list of: unreach,cpf,cp,ecs,po,dce,licm,lu,sched,schedx   (default: none = plain round trip)
 //   "all" runs every pass in roadmap order, and the whole sequence repeats until the code stops changing.
 //   sched  = instruction scheduling inside basic blocks
@@ -8,6 +8,9 @@
 //                 pass that breaks equivalence and saves its code as <output>.broken-<pass>-r<N>.s
 //   --kites PATH  where kites-cli is (default: $ASMOPT_KITES, next to asmopt-cli, or $PATH)
 //   --vm NAME     Kites VM: rvss (default), rv5-nh-nf, rv5-h-nf, rv5-nh-f, rv5-h-f
+//   --regs LIST   registers that must match: ret (a0,a1 - default), all (x1..x31), or a list "a0,s0,t1"
+//   --timeout S   seconds each Kites run may take (default 10)
+#include <cstdlib>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -21,7 +24,7 @@
 
 static void usage(const char* prog) {
     std::cerr << "Usage: " << prog << " <input.s> <output.s> [unreach,cpf,cp,ecs,po,dce,licm,lu,sched,schedx | all]\n"
-                 "           [--verify | --verify-each] [--kites PATH] [--vm NAME] [--cycles] \n";
+                 "           [--verify | --verify-each] [--kites PATH] [--vm NAME] [--regs ret|all|a0,s0,...] [--timeout S]\n";
 }
 
 
@@ -39,6 +42,16 @@ int main(int argc, char* argv[]) {
         else if (arg == "--cycles")                  cycles = true;
         else if (arg == "--kites" && i + 1 < argc)   checkOptions.kitesPath = argv[++i];
         else if (arg == "--vm" && i + 1 < argc)      checkOptions.vm = argv[++i];
+        else if (arg == "--regs" && i + 1 < argc) {
+            std::string error;
+            if (!EquivalenceChecker::parseRegisterList(argv[++i], &checkOptions.registers, &error)) {
+                std::cerr << "--regs: " << error << '\n'; return 1;
+            }
+        }
+        else if (arg == "--timeout" && i + 1 < argc) {
+            checkOptions.timeoutSeconds = std::atoi(argv[++i]);
+            if (checkOptions.timeoutSeconds <= 0) { std::cerr << "--timeout needs a positive number\n"; return 1; }
+        }
         else if (!arg.empty() && arg[0] != '-' && passList.empty()) passList = arg;
         else { std::cerr << "Unknown argument: " << arg << '\n'; usage(argv[0]); return 1; }
     }

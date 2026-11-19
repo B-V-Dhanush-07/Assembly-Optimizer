@@ -1,8 +1,8 @@
 #ifndef GUI_MAINWINDOW_H
 #define GUI_MAINWINDOW_H
 
-// The main window: puts the parts together (PassPanel, EditorPane x3), owns the menu and
-// toolbar, and runs Optimizer::run() when asked. Layout details live in the part classes.
+// The main window: puts the parts together (PassPanel, EditorPane x4), owns the menu bar,
+// toolbar, settings and help windows, and runs Optimizer::run() when asked.
 
 #include <QMainWindow>
 #include <QtGlobal>
@@ -11,6 +11,10 @@
 #include <set>
 #include <string>
 
+#include "AppSettings.h"
+
+class HelpDialog;
+class SettingsDialog;
 class QTabWidget;
 class CyclesView;
 namespace EquivalenceChecker { struct Report; }
@@ -34,6 +38,10 @@ private slots:
     void copyOutput();
     void optimize();
     void inputEdited();
+    void openSettings(bool registersPage = false);
+    void openHelp();
+    void about();
+    void applySettings(const AppSettings& settings);   // from the panel or the dialog
 
 private:
     void buildLayout();
@@ -55,6 +63,10 @@ private:
     bool checking_ = false;
     quint64 editRevision_ = 0;   // changes made to input, even during background checks
     quint64 checkRevision_ = 0;  // input revision whose result the thread will report
+
+    AppSettings     settings_;
+    SettingsDialog* settingsDialog_ = nullptr;   // created on first use
+    HelpDialog*     helpDialog_     = nullptr;
 
     QString currentPath_;
 };
