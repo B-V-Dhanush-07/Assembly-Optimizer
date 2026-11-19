@@ -87,6 +87,7 @@ QWidget* PassPanel::buildEvaluateBox() {
     kitesPath_ = new QLineEdit(QString::fromStdString(
         EquivalenceChecker::findKites(QCoreApplication::applicationDirPath().toStdString())));
     kitesPath_->setPlaceholderText(tr("external/kites-cli"));
+    kitesPath_->setText("external/kites-cli");
     auto* browse = new QPushButton(tr("..."));
     browse->setFixedWidth(32);
     connect(browse, &QPushButton::clicked, this, &PassPanel::browseKites);
