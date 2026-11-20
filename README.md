@@ -6,7 +6,7 @@
 
 | For | You need |
 |-----|----------|
-| CLI | `make` and a C++17 compiler (`g++` or `clang++`) |
+| CLI | `make` and a C++20 compiler (`g++` 10+ or `clang++` 10+) |
 | GUI | `cmake` (3.16+) and Qt 5 or Qt 6 (Widgets) |
 | Linux AppImage of the GUI | `podman` (everything else is downloaded or installed inside the container) |
 | Running the optimized output | A RISC-V toolchain and emulator (see [Assembling and running the output](#assembling-and-running-the-output)) |

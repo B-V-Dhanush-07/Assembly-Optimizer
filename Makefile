@@ -15,7 +15,7 @@
 ifeq ($(origin CXX),default)
 CXX := c++
 endif
-CXXFLAGS ?= -std=c++17 -O2
+CXXFLAGS ?= -std=c++20 -O2
 
 TARGET := dist/asmopt-cli
 

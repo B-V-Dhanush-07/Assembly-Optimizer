@@ -11,8 +11,8 @@ public:
 
     void printLineInfo() const override; 
 
-    std::string getDestination();
-    std::vector<std::string> getSources();
+    std::string getDestination() override;
+    std::vector<std::string> getSources() override;
 };
 
 #endif

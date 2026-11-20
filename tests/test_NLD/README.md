@@ -185,7 +185,7 @@ The "COMPLETED" banner is printed even when a check fails, so the reliable signs
 
 **Reproducing the result.** From the project root, with `g++` 17:
 
-`g++ -std=c++17 -Isrc tests/test_NLD/test_NLD.cpp src/Natural_Loopdetection.cpp src/Dominance.cpp src/DominanceBuilder.cpp src/DepthFirstSearch.cpp src/ExtendedBasicBlock.cpp src/BasicBlock.cpp src/BasicBlockBuilder.cpp src/ControlFlowGraph.cpp src/Parser.cpp src/AssemblyLine.cpp src/AssemblyLines/*.cpp src/AssemblyLines/Instruction/*.cpp -o test_nld`
+`g++ -std=c++20 -Isrc tests/test_NLD/test_NLD.cpp src/Natural_Loopdetection.cpp src/Dominance.cpp src/DominanceBuilder.cpp src/DepthFirstSearch.cpp src/ExtendedBasicBlock.cpp src/BasicBlock.cpp src/BasicBlockBuilder.cpp src/ControlFlowGraph.cpp src/Parser.cpp src/AssemblyLine.cpp src/AssemblyLines/*.cpp src/AssemblyLines/Instruction/*.cpp -o test_nld`
 
 Then run `./test_nld`. The output I got was identical to `Result_1.txt`.
 
