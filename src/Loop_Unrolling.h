@@ -49,6 +49,10 @@ public:
     // Returns how many loops were unrolled.
     int run();
 
+    // How many times a loop runs, when it is a counted single-block loop this pass can analyse
+    // (the same check run() uses); 0 = unknown. Changes nothing. Used by the cycle estimator.
+    long long tripCount(const NaturalLoop& loop) const;
+
     void printInfo(BasicBlock* block,const std::vector<Instruction*>& before,const std::string& transformation,long long tripCount,int factor) const;
             
 };

@@ -389,6 +389,25 @@ namespace {
 } // namespace
 
 
+Instruction_Scheduling::SequenceTiming
+Instruction_Scheduling::timeSequence(const std::vector<Instruction*>& instructions, const Latencies& latencies) {
+    SequenceTiming t;
+    if (instructions.empty()) return t;
+    const Dag dag = buildDag(instructions, latencies);
+    std::vector<int> issue(dag.n, 0);
+    int current = -1;
+    for (int node = 0; node < dag.n; ++node) {
+        int when = current + 1;
+        for (const Edge& e : dag.pred[node]) when = std::max(when, issue[e.node] + e.latency);
+        t.stallBefore.push_back(when - (current + 1));
+        issue[node] = when;
+        current = when;
+    }
+    t.cycles = current + 1;
+    t.stalls = t.cycles - dag.n;
+    return t;
+}
+
 Instruction_Scheduling::Instruction_Scheduling(ControlFlowGraph& cfg, const Parser& parser)
     : cfg(cfg), parser(parser), options(), reorderedBlocks(0), hoistedAcrossBranch(0), cyclesSaved(0) {}
 

@@ -4,6 +4,8 @@
 #include <memory>
 
 #include <QAction>
+#include <QButtonGroup>
+#include <QTabBar>
 #include <QApplication>
 #include <QClipboard>
 #include <QElapsedTimer>
@@ -25,6 +27,7 @@
 #include <QToolBar>
 #include <QToolButton>
 
+#include "CyclesView.h"
 #include "DiffUtil.h"
 #include "EditorPane.h"
 #include "HelpDialog.h"
@@ -93,13 +96,52 @@ void MainWindow::buildLayout() {
 
     //splitter b/w input,output panes and pass log panes
     auto* vertical = new QSplitter(Qt::Vertical);
+    vertical_ = vertical;
     vertical->addWidget(editors);
     tabs_ = new QTabWidget;
     tabs_->addTab(log_,    tr("Pass log"));
     tabs_->addTab(check_,  tr("Equivalence check"));
+    cycles_ = new CyclesView;
+    tabs_->addTab(cycles_, tr("Cycles && time"));
+    connect(cycles_, &CyclesView::estimated, this, &MainWindow::updateSummary);
     vertical->addWidget(tabs_);
     vertical->setStretchFactor(0, 4);
     vertical->setStretchFactor(1, 1);
+
+    // collapse / normal / full-height buttons at the right end of the tab bar
+    auto* corner = new QWidget;
+    auto* cornerLayout = new QHBoxLayout(corner);
+    cornerLayout->setContentsMargins(0, 0, 4, 0);
+    cornerLayout->setSpacing(2);
+    panelButtons_ = new QButtonGroup(this);
+    panelButtons_->setExclusive(true);
+    struct PanelButton { const char* text; const char* tip; int state; };
+    const PanelButton buttons[] = {
+        {"\u25BE Collapse", "Shrink this panel to its tab bar (Ctrl+J toggles)", 0},
+        {"\u25AD Normal",   "Normal size", 1},
+        {"\u25B4 Expand",   "Fill the window with this panel, hiding the code boxes", 2},
+    };
+    for (const PanelButton& b : buttons) {
+        auto* button = new QToolButton;
+        button->setText(tr(b.text));
+        button->setToolTip(tr(b.tip));
+        button->setCheckable(true);
+        button->setAutoRaise(true);
+        button->setCursor(Qt::PointingHandCursor);
+        panelButtons_->addButton(button, b.state);
+        cornerLayout->addWidget(button);
+    }
+    panelButtons_->button(1)->setChecked(true);
+    tabs_->setCornerWidget(corner, Qt::TopRightCorner);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    connect(panelButtons_, &QButtonGroup::idClicked, this, &MainWindow::setBottomPanel);
+#else
+    connect(panelButtons_, QOverload<int>::of(&QButtonGroup::buttonClicked), this, &MainWindow::setBottomPanel);
+#endif
+    // clicking a tab while collapsed opens the panel again; a double-click toggles full height
+    connect(tabs_->tabBar(), &QTabBar::tabBarClicked, this, [this](int) { if (panelState_ == 0) setBottomPanel(1); });
+    connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this,
+            [this](int) { setBottomPanel(panelState_ == 2 ? 1 : 2); });
 
     // splitter for left column and remaining part
     auto* outer = new QSplitter(Qt::Horizontal);
@@ -161,6 +203,13 @@ void MainWindow::buildActions() {
     auto* regsAct = new QAction(tr("Choose &registers to compare..."), this);
     connect(regsAct, &QAction::triggered, this, [this] { openSettings(true); });
 
+    auto* panelAct = new QAction(tr("Collapse / open the bottom panel"), this);
+    panelAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+J")));
+    connect(panelAct, &QAction::triggered, this, [this] { setBottomPanel(panelState_ == 0 ? 1 : 0); });
+    auto* panelFullAct = new QAction(tr("Bottom panel full height"), this);
+    panelFullAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+J")));
+    connect(panelFullAct, &QAction::triggered, this, [this] { setBottomPanel(panelState_ == 2 ? 1 : 2); });
+
     auto* helpAct = new QAction(st->standardIcon(QStyle::SP_DialogHelpButton), tr("&Help"), this);
     helpAct->setShortcut(QKeySequence::HelpContents);
     helpAct->setToolTip(tr("Quick start, passes, shortcuts (F1)"));
@@ -185,6 +234,10 @@ void MainWindow::buildActions() {
     QMenu* settingsMenu = menuBar()->addMenu(tr("&Settings"));
     settingsMenu->addAction(settingsAct);
     settingsMenu->addAction(regsAct);
+
+    QMenu* viewMenu = menuBar()->addMenu(tr("&View"));
+    viewMenu->addAction(panelAct);
+    viewMenu->addAction(panelFullAct);
 
     QMenu* helpMenu = menuBar()->addMenu(tr("&Help"));
     helpMenu->addAction(helpAct);
@@ -212,7 +265,9 @@ void MainWindow::buildActions() {
 }
 
 void MainWindow::applySettings(const AppSettings& settings) {
+    const bool newProcessor = settings.processor != settings_.processor;
     settings_ = settings;
+    if (newProcessor) cycles_->setProcessor(settings_.processor);   // re-time on the new processor
     settings_.save();
     passes_->setSettings(settings_);
     if (settingsDialog_) settingsDialog_->setSettings(settings_);
@@ -248,6 +303,8 @@ void MainWindow::clearAll() {
     check_->clear();
     passes_->setCheckResult(QString());
     passes_->setSummary(QString());
+    summaryBase_.clear();
+    cycles_->clear();
     haveResult_ = false;
     lastOriginal_.clear();
     lastOptimized_.clear();
@@ -287,8 +344,10 @@ bool MainWindow::loadFile(const QString& path) {
     output_->clear();
     log_->clear();
     check_->clear();
+    cycles_->clear();
     passes_->setCheckResult(QString());
     passes_->setSummary(QString());
+    summaryBase_.clear();
     haveResult_ = false;
     passes_->setEvaluateEnabled(false);
     ++editRevision_;
@@ -397,6 +456,8 @@ void MainWindow::optimize() {
     if (!result.ok) {
         const QString error = QString::fromUtf8(result.error.c_str());
         output_->clear();
+        cycles_->clear();
+        summaryBase_.clear();
         passes_->setSummary(QStringLiteral("<span style='color:#d03c3c'><b>%1</b></span>").arg(tr("Failed")));
         statusBar()->showMessage(tr("Optimizer error: %1").arg(error));
         QMessageBox::warning(this, tr("Optimizer error"), error);
@@ -435,11 +496,15 @@ void MainWindow::optimize() {
     const int after  = DiffUtil::countInstructions(outText);
     QString lines = diff.skipped ? tr("too large to compare") : DiffUtil::summary(diff);
     if (lines.isEmpty()) lines = tr("no change");
-    passes_->setSummary(tr("<b>Instructions:</b> %1 &rarr; %2 (%3%4)<br><b>Lines:</b> %5")
-                            .arg(before).arg(after)
-                            .arg(after - before > 0 ? QStringLiteral("+") : QString())
-                            .arg(after - before)
-                            .arg(lines.toHtmlEscaped()));
+    summaryBase_ = tr("<b>Instructions:</b> %1 &rarr; %2 (%3%4)<br><b>Lines:</b> %5")
+                       .arg(before).arg(after)
+                       .arg(after - before > 0 ? QStringLiteral("+") : QString())
+                       .arg(after - before)
+                       .arg(lines.toHtmlEscaped());
+    passes_->setSummary(summaryBase_);
+    // estimated cycles before / after on the target processor (fills the Cycles & time tab and
+    // adds a line to the summary through updateSummary)
+    cycles_->setPrograms(text, outText, settings_.processor, settings_.processor);
 
     // remember this pair: the Evaluate button checks exactly it, whenever it is pressed
     lastOriginal_   = text;
@@ -453,6 +518,51 @@ void MainWindow::optimize() {
     statusBar()->showMessage(tr("Done - %1 pass(es) run for %2. Press Evaluate to check it on Kites.")
                                  .arg(static_cast<int>(chosen.size()))
                                  .arg(AppSettings::processorLabel(settings_.processor)));
+}
+
+void MainWindow::setBottomPanel(int state) {
+    if (!vertical_ || state == panelState_) {
+        if (panelButtons_ && panelButtons_->button(panelState_)) panelButtons_->button(panelState_)->setChecked(true);
+        return;
+    }
+    const QList<int> sizes = vertical_->sizes();
+    int total = 0;
+    for (int s : sizes) total += s;
+    if (panelState_ == 1) normalSizes_ = sizes;   // remember what the user had
+    if (normalSizes_.size() != 2 || normalSizes_[1] <= 0) normalSizes_ = {total * 4 / 5, total / 5};
+
+    tabs_->setMaximumHeight(QWIDGETSIZE_MAX);
+    if (state == 0) {
+        // only the tab bar stays visible
+        const int bar = tabs_->tabBar()->sizeHint().height() + 2;
+        tabs_->setMaximumHeight(bar);
+        vertical_->setSizes({total - bar, bar});
+    } else if (state == 2) {
+        vertical_->setSizes({0, total});
+    } else {
+        vertical_->setSizes(normalSizes_);
+    }
+    panelState_ = state;
+    if (panelButtons_->button(state)) panelButtons_->button(state)->setChecked(true);
+}
+
+void MainWindow::showBottomTab(QWidget* page) {
+    tabs_->setCurrentWidget(page);
+    if (panelState_ == 0) setBottomPanel(1);
+}
+
+void MainWindow::updateSummary() {
+    QString text = summaryBase_;
+    if (cycles_->hasResult() && cycles_->before().ok && cycles_->after().ok) {
+        const CycleEstimator::Estimate& b = cycles_->before();
+        const CycleEstimator::Estimate& a = cycles_->after();
+        const double speed = CycleEstimator::speedup(b, a);
+        text += tr("<br><b>Est. cycles:</b> %1 &rarr; %2 (%3)")
+                    .arg(QString::fromStdString(CycleEstimator::formatCount(b.cycles)),
+                         QString::fromStdString(CycleEstimator::formatCount(a.cycles)),
+                         speed >= 1.0 ? tr("%1x faster").arg(speed, 0, 'f', 2) : tr("%1x slower").arg(1.0 / speed, 0, 'f', 2));
+    }
+    passes_->setSummary(text);
 }
 
 // The Evaluate button: runs the Kites check only now, on the result of the last Optimize.
@@ -509,7 +619,7 @@ void MainWindow::startEquivalenceCheck() {
     check_->setText((eachPass ? tr("Checking every pass on Kites (%1), comparing %2...")
                               : tr("Checking equivalence on Kites (%1), comparing %2..."))
                         .arg(AppSettings::vmLabel(settings_.vm), settings_.registersText()));
-    tabs_->setCurrentWidget(check_);
+    showBottomTab(check_);
     statusBar()->showMessage(tr("Checking equivalence on Kites..."));
 
     auto outcome = std::make_shared<CheckOutcome>();

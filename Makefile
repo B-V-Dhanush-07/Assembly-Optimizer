@@ -7,8 +7,9 @@
 #   make tests      build every test driver                  ->  build/tests/
 #   make sched-test build and run the scheduling test (both pipeline models)
 #   make cpus       list the processors (CPU=fwd or CPU=nofwd, and the Kites VMs)
-#   make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=fwd] [VERIFY=1]
-#                   optimize one file for one processor (VERIFY=1: also check it on Kites)
+#   make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=fwd] [VERIFY=1] [CYCLES=1]
+#                   optimize one file for one processor (VERIFY=1: also check it on Kites,
+#                   CYCLES=1: print the cycle / time estimate before and after)
 #   make clean      delete build/
 
 ifeq ($(origin CXX),default)
@@ -59,8 +60,8 @@ cpus: cli
 	@./dist/asmopt-cli --cpu list
 
 run: cli
-	@test -n "$(IN)" || { echo "usage: make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=name] [VERIFY=1]  (make cpus lists CPU names)"; exit 2; }
-	./dist/asmopt-cli $(IN) $(OUT) $(PASSES) --cpu $(CPU) $(if $(VERIFY),--verify)
+	@test -n "$(IN)" || { echo "usage: make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=name] [VERIFY=1] [CYCLES=1]  (make cpus lists CPU names)"; exit 2; }
+	./dist/asmopt-cli $(IN) $(OUT) $(PASSES) --cpu $(CPU) $(if $(VERIFY),--verify) $(if $(CYCLES),--cycles)
 
 build/tests/%: tests/%.cpp $(OBJ)
 	@mkdir -p $(dir $@)

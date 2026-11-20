@@ -7,6 +7,9 @@
 //   schedx = sched + hoisting above branches inside an EBB (opt-in, not part of "all")
 //   --cpu NAME    pipeline the scheduler optimizes for: fwd (with forwarding, default) or nofwd
 //                 (without forwarding); "list" explains them
+//   --cycles      print an estimate of cycles / CPI / run time before and after, for the --cpu processor
+//   --clock MHZ   clock for the time estimate (default 100)
+//   --loop-iters N  how many times the estimate assumes every loop runs (default 10)
 //   --verify      run input and output on the Kites simulator and check they behave the same
 //   --verify-each check on Kites after EVERY pass that changes the code; stops at the first
 //                 pass that breaks equivalence and saves its code as <output>.broken-<pass>-r<N>.s
@@ -26,10 +29,12 @@
 #include "src/EquivalenceChecker.h"
 #include "src/StepVerifier.h"
 #include "src/Processor.h"
+#include "src/CycleEstimator.h"
 
 static void usage(const char* prog) {
     std::cerr << "Usage: " << prog << " <input.s> <output.s> [unreach,cpf,cp,ecs,po,dce,licm,lu,sched,schedx | all]\n"
-                 "           [--cpu fwd|nofwd] [--verify | --verify-each] [--kites PATH] [--vm NAME]\n"
+                 "           [--cpu fwd|nofwd] [--cycles [--clock MHZ] [--loop-iters N]]\n"
+                 "           [--verify | --verify-each] [--kites PATH] [--vm NAME]\n"
                  "           [--regs ret|all|a0,s0,...] [--timeout S]\n"
                  "       " << prog << " --cpu list      explains the processors\n";
 }
@@ -49,6 +54,7 @@ int main(int argc, char* argv[]) {
     bool verify = false, verifyEach = false, cycles = false;
     EquivalenceChecker::Options checkOptions;
     PassManager::Options options;
+    CycleEstimator::Options cycleOptions;
 
     for (int i = 3; i < argc; i++) {
         const std::string arg = argv[i];
@@ -65,6 +71,14 @@ int main(int argc, char* argv[]) {
             if (!cpu) { std::cerr << "--cpu: unknown processor '" << argv[i] << "'. Known: " << Processor::knownNames()
                                   << " (see --cpu list)\n"; return 1; }
             options.processor = cpu->key;
+        }
+        else if (arg == "--clock" && i + 1 < argc) {
+            cycleOptions.clockMHz = std::atof(argv[++i]);
+            if (cycleOptions.clockMHz <= 0) { std::cerr << "--clock needs a positive number of MHz\n"; return 1; }
+        }
+        else if (arg == "--loop-iters" && i + 1 < argc) {
+            cycleOptions.loopIterations = std::atoi(argv[++i]);
+            if (cycleOptions.loopIterations <= 0) { std::cerr << "--loop-iters needs a positive number\n"; return 1; }
         }
         else if (arg == "--regs" && i + 1 < argc) {
             std::string error;
@@ -97,6 +111,12 @@ int main(int argc, char* argv[]) {
     }
 
     options.header = "# Optimized by Assembly-Optimizer";
+    cycleOptions.processor = options.processor;
+    auto printCycles = [&] {
+        if (!cycles) return;
+        std::cout << '\n' << CycleEstimator::compareText(CycleEstimator::estimate(argv[1], cycleOptions),
+                                                         CycleEstimator::estimate(argv[2], cycleOptions));
+    };
 
     if (verifyEach) {
         std::cout << "Checking equivalence on Kites (" << Processor::vmLabel(checkOptions.vm) << ") after every pass\n";
@@ -115,7 +135,7 @@ int main(int argc, char* argv[]) {
         }
         if (!result.optimized) return 1;
         std::cout << "Wrote " << argv[2] << '\n';
-        (void)cycles;
+        printCycles();
         return result.ran ? 0 : 2;
     }
 
@@ -126,6 +146,7 @@ int main(int argc, char* argv[]) {
             return 1;
         }
         std::cout << "Wrote " << argv[2] << '\n';
+        printCycles();
     }
     catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << '\n';

@@ -22,7 +22,7 @@ make cli        # builds only the CLI                -> dist/asmopt-cli
 make gui        # builds only the Qt GUI             -> dist/asmopt-gui
 make appimage   # builds the GUI as a Linux AppImage -> dist/*.AppImage (needs podman, see below)
 make cpus       # lists the target processors (CPU=fwd / CPU=nofwd) and the Kites VMs
-make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=fwd] [VERIFY=1]
+make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=fwd] [VERIFY=1] [CYCLES=1]
 make sched-test # builds and runs the scheduling test (both latency models)
 ```
 
@@ -36,7 +36,7 @@ make clean
 ## Run the CLI
 
 ```
-./dist/asmopt-cli <input.s> <output.s> [passes] [--cpu fwd|nofwd] [--verify | --verify-each]
+./dist/asmopt-cli <input.s> <output.s> [passes] [--cpu fwd|nofwd] [--cycles] [--verify | --verify-each]
                   [--kites PATH] [--vm NAME] [--regs ret|all|LIST] [--timeout S]
 ./dist/asmopt-cli --cpu list        # the target processors, explained
 ```
@@ -47,6 +47,8 @@ make clean
 | `output.s` | Where to write the result |
 | `passes` | Optional. Which optimizations to run (see below) |
 | `--cpu NAME` | Pipeline the code is optimized for: `fwd` (with forwarding, default) or `nofwd` (without). See [Target processor](#target-processor) |
+| `--cycles` | After optimizing, print the [cycle and time estimate](#cycle-and-time-estimate) of input and output for the `--cpu` pipeline |
+| `--clock MHZ`, `--loop-iters N` | Clock for the time estimate (default 100 MHz) and trips assumed for loops with an unknown count (default 10) |
 | `--verify` | After optimizing, run the input and the output on Kites and check they behave the same (see [Checking equivalence with Kites](#checking-equivalence-with-kites)) |
 | `--verify-each` | Check on Kites after **every pass** that changes the code, and stop at the first pass that breaks equivalence |
 | `--kites PATH` | Where `kites-cli` is. Default: `$ASMOPT_KITES`, then next to `asmopt-cli` (and up to 3 folders above it), then `./kites-cli`, `./dist/kites-cli`, then `$PATH` |
@@ -98,6 +100,43 @@ The Kites VM used by `--verify` is a separate choice with three readable names: 
 ./dist/asmopt-cli in.s out.s all --cpu nofwd --verify --vm nofwd   # and check it on that pipeline in Kites
 make run IN=in.s CPU=nofwd VERIFY=1                            # the same through the Makefile
 ```
+
+## Cycle and time estimate
+
+`--cycles` (CLI) or the **Cycles & time** tab (GUI) estimates how many cycles the input and the output take on
+the target processor, without running anything:
+
+```
+./dist/asmopt-cli examples/workflow.s out.s all --cycles                    # with forwarding (default), 100 MHz
+./dist/asmopt-cli in.s out.s all --cpu nofwd --cycles --clock 50 --loop-iters 100
+```
+
+```
+=== Cycle estimate: 5-stage pipeline with forwarding (fwd) ===
+                                   before        after   change
+  Instructions (in file)               36           24   -12  (-33.3%)
+  Executed instructions                46           24   -22  (-47.8%)
+  Stall cycles                         13            0   -13  (-100.0%)
+  Branch/jump penalty                   8            2   -6  (-75.0%)
+  Pipeline fill                         4            4   -
+  Total cycles                         71           30   -41  (-57.7%)
+  CPI (cycles/instruction)           1.54         1.25
+  Time @ 100 MHz                 710.0 ns     300.0 ns   2.37x faster
+```
+
+| Row | How it is computed |
+|-----|--------------------|
+| Executed instructions | every block's instructions × how often the block runs |
+| Stall cycles | operand waits inside each block, with the same pipeline model and latencies as the scheduler (`fwd` or `nofwd`) |
+| Branch/jump penalty | 2 flushed cycles per taken branch or jump |
+| Pipeline fill | 4 cycles before the first instruction completes |
+| CPI, time | total cycles / executed instructions; total cycles / `--clock` (default 100 MHz) |
+
+How often a block runs: a loop (a branch back to an earlier block) multiplies by its trip count, exactly when
+it is a counted loop the unroller understands (`li t0, 8 … addi t0, t0, -1; bnez t0, loop`), otherwise
+`--loop-iters` (default 10); nested loops multiply; a function runs as often as its call sites together; a
+loop's back branch is taken every iteration except the last, any other branch half the time. Values passed
+from one block to the next are not charged. It is an estimate for comparing before and after, not a simulation.
 
 ## Repeating until stable
 
@@ -236,6 +275,9 @@ The window has:
   much data memory is compared. The window is not modal and changes apply at once, so you can change
   settings while the optimizer or a check is running; a run that already started keeps its settings, the
   next one uses the new values. Settings are remembered between runs.
+- the **bottom panel** (Pass log, Equivalence check, Cycles & time) has **Collapse / Normal / Expand** buttons at
+  the right of its tabs (also *View* menu, Ctrl+J and Ctrl+Shift+J); clicking a tab opens a collapsed panel,
+  double-clicking a tab toggles full height. In *Cycles & time*, **How is this estimated?** explains the model.
 - **Help** (F1): quick start, a table of the passes, how the equivalence check works, and the shortcuts.
 
 ## Build the GUI as a Linux AppImage
@@ -441,6 +483,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `Loop_Unrolling.h/.cpp` | Fully unrolls loops with a small fixed trip count, and partially unrolls others (`lu`). |
 | `Instruction_Scheduling.h/.cpp` | Reorders instructions inside each block to hide latency; with `schedx` it can also move safe instructions above a branch (`sched`, `schedx`). The latency table comes from the target processor. |
 | `Processor.h/.cpp` | The two target processors (with / without forwarding) and the latencies each gives the scheduler, the three Kites VM choices with readable names, and the `--cpu list` text. |
+| `CycleEstimator.h/.cpp` | Static estimate of executed instructions, stalls, branch penalty, cycles, CPI and run time for the target pipeline (`--cycles`, GUI *Cycles & time* tab). |
 
 ### Line types: `src/AssemblyLines/`
 
@@ -488,6 +531,7 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 | `SettingsDialog.h/.cpp` | The Settings window: target processor, check VM, time-out, data size, the register list, the `kites-cli` path. |
 | `HelpDialog.h/.cpp` | The Help window: quick start, passes, equivalence check, shortcuts. |
 | `Optimizer.h/.cpp` | Connects the GUI to the pass manager. It lists the passes, parses a pass list, runs the optimizer and captures its log. |
+| `CyclesView.h/.cpp` | The *Cycles & time* tab: before/after table of the cycle estimate, the busiest blocks, clock and loop assumption. |
 | `DiffUtil.h/.cpp` | Compares the input and output line by line and sorts every differing line into removed / changed / moved / added (with the matching line in the other box), and counts instructions. |
 | `CodeEditor.h/.cpp` | The code box: line-number column with the change markers (coloured strip, `~12` / `→12` tag, tool tip, click to jump). |
 

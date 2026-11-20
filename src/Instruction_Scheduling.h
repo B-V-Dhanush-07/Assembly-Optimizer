@@ -99,6 +99,16 @@ public:
 
     void run();
 
+    // Timing of one straight-line sequence in the same in-order pipeline model the pass uses
+    // (no reordering): cycles from the first issue to the last, and how many cycles each
+    // instruction waits for its operands. Used by the cycle estimator (CycleEstimator.h).
+    struct SequenceTiming {
+        int cycles = 0;                  // = instructions + stalls
+        int stalls = 0;
+        std::vector<int> stallBefore;    // per instruction
+    };
+    static SequenceTiming timeSequence(const std::vector<Instruction*>& instructions, const Latencies& latencies);
+
     int getReorderedBlocks() const;      // blocks whose order changed
     int getHoistedCount() const;         // instructions moved above a branch
     int getCyclesSaved() const;          // modelled cycles saved, summed over blocks

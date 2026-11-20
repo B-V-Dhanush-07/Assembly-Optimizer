@@ -44,6 +44,10 @@ private slots:
     void openHelp();
     void about();
     void applySettings(const AppSettings& settings);   // from the panel or the dialog
+    void updateSummary();   // text under Optimize: instructions, lines, estimated cycles
+    // Bottom panel (pass log, check, cycles): 0 = collapsed to its tab bar, 1 = normal, 2 = full height.
+    void setBottomPanel(int state);
+    void showBottomTab(QWidget* page);   // switch tab, un-collapsing the panel if needed
 
 private:
     void buildLayout();
@@ -58,7 +62,13 @@ private:
     EditorPane* output_ = nullptr;   // optimized assembly
     EditorPane* log_    = nullptr;   // what each pass did
     EditorPane* check_  = nullptr;   // Kites equivalence report
-    QTabWidget* tabs_   = nullptr;   // holds the three panes above
+    CyclesView* cycles_ = nullptr;   // cycle / time estimate before vs after
+    QTabWidget* tabs_   = nullptr;   // holds the panes above
+    class QSplitter* vertical_ = nullptr;   // code boxes above, tabs_ below
+    class QButtonGroup* panelButtons_ = nullptr;
+    int         panelState_ = 1;
+    QList<int>  normalSizes_;        // splitter sizes to go back to from collapsed / full
+    QString     summaryBase_;        // instructions + lines part of the summary
 
     std::unique_ptr<QTemporaryDir> checkDir_;   // copies of in/out while the check runs
     bool checking_ = false;

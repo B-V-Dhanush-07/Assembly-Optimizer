@@ -371,6 +371,11 @@ void Loop_Unrolling::unroll(const CountedLoop& counted,int factor,bool fullUnrol
     }
 }
 
+long long Loop_Unrolling::tripCount(const NaturalLoop& loop) const {
+    CountedLoop counted;
+    return analyze(loop, counted) ? counted.tripCount : 0;
+}
+
 int Loop_Unrolling::run() {
     unrolledLoops = 0;
 
