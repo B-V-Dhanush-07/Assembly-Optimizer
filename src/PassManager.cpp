@@ -20,13 +20,14 @@
 #include "Loop_Invariant_Motion.h"
 #include "Loop_Unrolling.h"
 #include "Instruction_Scheduling.h"
+#include "Processor.h"
 #include "AssemblyWriter.h"
 
 namespace {
 
 // One full pass over the pipeline: parse inputPath, run the passes, write outputPath.
 bool runOnce(const std::string& inputPath, const std::string& outputPath,
-             const std::set<std::string>& passes, std::string* error) {
+             const std::set<std::string>& passes, const Processor::Model& cpu, std::string* error) {
     auto on = [&](const char* name) { return passes.count(name) != 0; };
 
     Parser parser;
@@ -66,10 +67,9 @@ bool runOnce(const std::string& inputPath, const std::string& outputPath,
 
     // Scheduling goes last: every earlier pass shrinks or reshapes the blocks first.
     if (on("sched") || on("schedx")) {
-        Instruction_Scheduling::Options schedOptions;
-        schedOptions.crossBranch = on("schedx");
-        Instruction_Scheduling(cfg, parser, schedOptions).run();
+        Instruction_Scheduling(cfg, parser, Processor::schedulingOptions(cpu, on("schedx"))).run();
     }
+
 
     AssemblyWriter writer(parser, cfg);   // no header here, it is added once at the very end
     return writer.writeToFile(outputPath, error);
@@ -85,7 +85,7 @@ bool readFile(const std::string& path, std::string& text) {
 // One round run pass by pass: every pass reads the file the previous one wrote, and the
 // hook sees the code after each pass that changed something. Ends in roundOut.
 bool runRoundStepwise(const std::string& inputPath, const std::string& roundOut,
-                      const std::set<std::string>& passes, int round,
+                      const std::set<std::string>& passes, int round, const Processor::Model& cpu,
                       const PassManager::AfterPassHook& hook, std::string* error) {
     const std::string step[2] = { roundOut + ".step0.tmp", roundOut + ".step1.tmp" };
     auto cleanup = [&] { std::remove(step[0].c_str()); std::remove(step[1].c_str()); };
@@ -105,7 +105,7 @@ bool runRoundStepwise(const std::string& inputPath, const std::string& roundOut,
         if (only.empty()) continue;
 
         const std::string& target = step[n++ % 2];
-        if (!runOnce(current, target, only, error)) { cleanup(); return false; }
+        if (!runOnce(current, target, only, cpu, error)) { cleanup(); return false; }
         if (!readFile(target, after)) { cleanup(); if (error) *error = "Cannot read back " + target; return false; }
 
         if (after != before) {
@@ -143,6 +143,11 @@ bool run(const std::string& inputPath, const std::string& outputPath,
          const std::set<std::string>& passes, const Options& options, std::string* error) {
     auto fail = [&](const std::string& msg) { if (error) *error = msg; return false; };
 
+    const Processor::Model* cpu = Processor::find(options.processor);
+    if (!cpu) return fail("unknown processor '" + options.processor + "' (known: " + Processor::knownNames() + ")");
+    if (!passes.empty() && (passes.count("sched") || passes.count("schedx")))
+        std::cout << "Target processor: " << Processor::describe(*cpu) << "\n";
+
     // Nothing selected: plain round trip, one round.
     const int maxRounds = passes.empty() ? 1 : (options.maxRounds < 1 ? 1 : options.maxRounds);
 
@@ -162,8 +167,8 @@ bool run(const std::string& inputPath, const std::string& outputPath,
 
             std::string err;
             const bool ok = options.afterPass && !passes.empty()
-                ? runRoundStepwise(current, target, passes, round, options.afterPass, &err)
-                : runOnce(current, target, passes, &err);
+                ? runRoundStepwise(current, target, passes, round, *cpu, options.afterPass, &err)
+                : runOnce(current, target, passes, *cpu, &err);
             if (!ok) { 
                 std::remove(tmp[0].c_str()); std::remove(tmp[1].c_str());
                 return fail(err); 

@@ -28,7 +28,9 @@ struct Result {
 };
 
 
-Result run(const std::string& inputPath,const std::string& outputPath,const std::set<std::string>& chosenPasses);
+// processor: Processor.h key, "fwd" (with forwarding) or "nofwd".
+Result run(const std::string& inputPath,const std::string& outputPath,const std::set<std::string>& chosenPasses,
+           const std::string& processor = "fwd");
 
 } 
 

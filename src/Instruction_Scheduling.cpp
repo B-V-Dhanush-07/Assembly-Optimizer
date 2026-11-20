@@ -462,7 +462,9 @@ void Instruction_Scheduling::scheduleBlock(BasicBlock* block) {
     cyclesSaved += cyclesBefore - cyclesAfter;
 
     if (options.verbose) {
-        std::cout << "[Scheduling" << (options.forwarding ? "" : ", no forwarding") << "] " << describeBlock(block) << ": " << cyclesBefore << " -> " << cyclesAfter << " cycles\n";
+        std::cout << "[Scheduling" << (options.label.empty() ? (options.forwarding ? "" : ", no forwarding")
+                                                             : " for " + options.label)
+                  << "] " << describeBlock(block) << ": " << cyclesBefore << " -> " << cyclesAfter << " cycles\n";
         for (std::size_t k = 0; k < result.size(); ++k) {
             if (result[k] != original[k]) {
                 std::cout << "    slot " << k << ": line " << original[k]->getLineNumber() << " \""

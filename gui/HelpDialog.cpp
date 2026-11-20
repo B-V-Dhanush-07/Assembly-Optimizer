@@ -26,7 +26,7 @@ HelpDialog::HelpDialog(QWidget* parent) : QDialog(parent) {
         "<li><b>Load</b> a RISC-V <code>.s</code> file with <i>Load file</i> above the input box (or Ctrl+O), "
         "or paste assembly straight into the input box.</li>"
         "<li>Tick the <b>passes</b> you want in the left column (<i>Select all</i> = every pass of "
-        "<code>all</code>).</li>"
+        "<code>all</code>) and pick the <b>Target processor</b> the code will run on.</li>"
         "<li>Press <b>Optimize</b> (Ctrl+R or F5). The optimized code appears on the right and every "
         "line that differs is coloured (see <i>Reading the colours</i> below).</li>"
         "<li><b>Copy</b> or <b>Save</b> the result with the buttons above the output box.</li>"
@@ -83,12 +83,27 @@ HelpDialog::HelpDialog(QWidget* parent) : QDialog(parent) {
         "<h3>After every pass</h3>"
         "<p>Checks the code after each pass that changed it and stops at the first one that breaks "
         "equivalence, so you can see exactly which pass (and which round) is wrong.</p>"
-        "<h3>Processors</h3>"
-        "<p><code>rvss</code> is single cycle. <code>rv5-*</code> are 5-stage pipelines with or without a "
-        "hazard unit (<code>h</code>/<code>nh</code>) and forwarding (<code>f</code>/<code>nf</code>). On "
-        "<code>rv5-*</code> Kites does not print, so output is not compared there.</p>"
+        "<h3>Kites processor (VM)</h3>"
+        "<p>Single-cycle, 5-stage with forwarding or 5-stage without forwarding. On the 5-stage ones Kites does not "
+        "print, so program output is not compared there (data memory and registers still are).</p>"
         "<p>Registers are shown by alias and number, e.g. <code>a0 (x10)</code>.</p>"
-        "<p>Command line: <code>asmopt-cli in.s out.s all --verify --regs a0,a1,s0 --vm rv5-h-f</code></p>");
+        "<p>Command line: <code>asmopt-cli in.s out.s all --cpu fwd --verify --vm fwd --regs a0,a1,s0</code></p>");
+
+    const QString processors = tr(
+        "<h2>Target processor</h2>"
+        "<p>The <b>Target processor</b> box (left column, also in Settings) says which pipeline the optimized "
+        "code is for. Scheduling (<code>sched</code>, <code>schedx</code>) reorders instructions to avoid that "
+        "pipeline's stalls, using its latencies:</p>"
+        "<table cellspacing='0' cellpadding='4' border='1'>"
+        "<tr><th>Processor</th><th>Scheduler latencies</th></tr>"
+        "<tr><td>5-stage pipeline with forwarding (default)</td><td>ALU 1, load 2 (1 stall), mul 3, div 20</td></tr>"
+        "<tr><td>5-stage pipeline without forwarding</td><td>ALU/load 3 (2 stalls), mul 5, div 22</td></tr>"
+        "</table>"
+        "<p>With forwarding a result is usable by the very next instruction; without it every result goes "
+        "through the register file first, so the scheduler puts more independent instructions between a "
+        "producer and its user.</p>"
+        "<p>Command line: <code>asmopt-cli in.s out.s all --cpu nofwd</code> "
+        "(<code>asmopt-cli --cpu list</code> explains the names).</p>");
 
     const QString keys = tr(
         "<h2>Keyboard shortcuts</h2><table cellpadding='5'>"
@@ -106,6 +121,7 @@ HelpDialog::HelpDialog(QWidget* parent) : QDialog(parent) {
     tabs_ = new QTabWidget;
     tabs_->addTab(page(quick),       tr("Quick start"));
     tabs_->addTab(page(passes),      tr("Passes"));
+    tabs_->addTab(page(processors),  tr("Processor"));
     tabs_->addTab(page(equivalence), tr("Equivalence check"));
     tabs_->addTab(page(keys),        tr("Shortcuts"));
 

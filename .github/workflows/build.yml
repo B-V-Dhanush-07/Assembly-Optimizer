@@ -34,6 +34,13 @@ jobs:
         run: |
           ./dist/asmopt-cli examples/workflow.s /tmp/out.s all
           test -s /tmp/out.s
+          for cpu in fwd nofwd; do
+            ./dist/asmopt-cli examples/workflow.s /tmp/out-$cpu.s all --cpu $cpu
+            test -s /tmp/out-$cpu.s
+          done
+
+      - name: Scheduling test (both latency models)
+        run: make sched-test
 
       - name: Build the GUI
         run: make -j"$(nproc)" gui

@@ -19,7 +19,7 @@ const std::vector<PassInfo>& passes() {
         {"dce",     "Dead code",               "Remove instructions whose result is never used",               true},
         {"licm",    "Loop-invariant motion",   "Move loop-invariant computations out of loops",                true},
         {"lu",      "Loop unrolling",          "Unroll loops with a fixed trip count",                         true},
-        {"sched",   "Scheduling",              "Reorder instructions in each basic block to hide latency",     true},
+        {"sched",   "Scheduling",              "Reorder instructions in each basic block to hide latency on the target processor", true},
         {"schedx",  "Scheduling across branches", "sched + hoist safe instructions above a branch (not in 'all')", false},
     };
     return list;
@@ -61,12 +61,14 @@ public:
 };
 }
 
-Result run(const std::string& inputPath,const std::string& outputPath,const std::set<std::string>& passSet) {
+Result run(const std::string& inputPath,const std::string& outputPath,const std::set<std::string>& passSet,
+           const std::string& processor) {
     Result result;
     CoutCapture capture;
     try {
         ::PassManager::Options options;
         options.header = "# Optimized by RISC-V Assembly Optimizer";
+        options.processor = processor;
 
         std::string error;
         if (!::PassManager::run(inputPath, outputPath, passSet, options, &error)) {

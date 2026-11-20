@@ -24,6 +24,10 @@ struct Options {
     std::string header;      // first line of the final file ("" = none)
     int         maxRounds = 10;
 
+    // Target processor (Processor.h): "fwd" (pipeline with forwarding, the default) or
+    // "nofwd". Decides the latencies 'sched' / 'schedx' use.
+    std::string processor = "fwd";
+
     // Optional. When set, every pass is run as its own step (parse -> pass -> write) so
     // the code can be looked at between passes, e.g. to check it is still equivalent.
     AfterPassHook afterPass;
@@ -32,7 +36,8 @@ struct Options {
 // Every pass key in the order a round runs them ("sched" and "schedx" share a slot).
 const std::vector<std::string>& passOrder();
 
-// Returns false and fills 'error' on failure. Progress/changes are printed to std::cout.
+// Returns false and fills 'error' on failure (also for an unknown processor).
+// Progress/changes are printed to std::cout.
 bool run(const std::string& inputPath,
          const std::string& outputPath,
          const std::set<std::string>& passes,

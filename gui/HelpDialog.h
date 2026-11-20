@@ -11,7 +11,7 @@ class HelpDialog : public QDialog {
     Q_OBJECT
 
 public:
-    enum Page { QuickStart = 0, Passes, Equivalence, Shortcuts };
+    enum Page { QuickStart = 0, Passes, ProcessorPage, Equivalence, Shortcuts };
     explicit HelpDialog(QWidget* parent = nullptr);
     void showPage(Page page);
 

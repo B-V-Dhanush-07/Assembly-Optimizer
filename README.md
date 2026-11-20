@@ -21,6 +21,9 @@ make            # builds only the CLI                -> dist/asmopt-cli
 make cli        # builds only the CLI                -> dist/asmopt-cli
 make gui        # builds only the Qt GUI             -> dist/asmopt-gui
 make appimage   # builds the GUI as a Linux AppImage -> dist/*.AppImage (needs podman, see below)
+make cpus       # lists the target processors (CPU=fwd / CPU=nofwd) and the Kites VMs
+make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=fwd] [VERIFY=1]
+make sched-test # builds and runs the scheduling test (both latency models)
 ```
 
 
@@ -33,8 +36,9 @@ make clean
 ## Run the CLI
 
 ```
-./dist/asmopt-cli <input.s> <output.s> [passes] [--verify | --verify-each] [--kites PATH] [--vm NAME]
-                  [--regs ret|all|LIST] [--timeout S]
+./dist/asmopt-cli <input.s> <output.s> [passes] [--cpu fwd|nofwd] [--verify | --verify-each]
+                  [--kites PATH] [--vm NAME] [--regs ret|all|LIST] [--timeout S]
+./dist/asmopt-cli --cpu list        # the target processors, explained
 ```
 
 | Argument | Meaning |
@@ -42,10 +46,11 @@ make clean
 | `input.s` | The assembly file to read |
 | `output.s` | Where to write the result |
 | `passes` | Optional. Which optimizations to run (see below) |
+| `--cpu NAME` | Pipeline the code is optimized for: `fwd` (with forwarding, default) or `nofwd` (without). See [Target processor](#target-processor) |
 | `--verify` | After optimizing, run the input and the output on Kites and check they behave the same (see [Checking equivalence with Kites](#checking-equivalence-with-kites)) |
 | `--verify-each` | Check on Kites after **every pass** that changes the code, and stop at the first pass that breaks equivalence |
 | `--kites PATH` | Where `kites-cli` is. Default: `$ASMOPT_KITES`, then next to `asmopt-cli` (and up to 3 folders above it), then `./kites-cli`, `./dist/kites-cli`, then `$PATH` |
-| `--vm NAME` | Kites processor to run on: `rvss` (default), `rv5-nh-nf`, `rv5-h-nf`, `rv5-nh-f`, `rv5-h-f` |
+| `--vm NAME` | Kites processor for `--verify`: `single-cycle` (default), `fwd` (5-stage with forwarding) or `nofwd` (5-stage without forwarding) |
 | `--regs LIST` | Which registers must end with the same value: `ret` = `a0`,`a1` (default), `all` = `x1`..`x31`, or a comma list of ABI / x-names such as `a0,a1,s0,s1` or `x8,x9` |
 | `--timeout S` | Seconds one Kites run may take before it counts as an infinite loop (default 10) |
 
@@ -68,6 +73,31 @@ Give one pass, or several separated by commas with no spaces. Use `all` to run e
 | `sched` | Instruction scheduling inside each basic block (list scheduling, critical-path priority) |
 | `schedx` | `sched` plus hoisting safe instructions above a branch inside an EBB (not part of `all`) |
 | `all` | Everything above except `schedx`, in this order |
+
+## Target processor
+
+Instruction scheduling depends on the pipeline the code will run on, so you choose it with `--cpu`
+(CLI), `CPU=` (Makefile) or the **Target processor** box (GUI). Only forwarding changes the schedule, so
+there are two:
+
+| `--cpu` | Pipeline | Latencies the scheduler uses |
+|---------|----------|------------------------------|
+| `fwd` (default) | 5-stage with forwarding | ALU 1, load 2 (1 stall), mul 3, div 20 cycles |
+| `nofwd` | 5-stage without forwarding | ALU/load 3 (2 stalls), mul 5, div 22 cycles |
+
+With forwarding a result is usable by the very next instruction (only a load-use pair stalls). Without it
+every result goes through the register file first, so the scheduler puts more independent instructions
+between a producer and its user. `fwd` is the table the scheduler always used, so output without `--cpu` is
+unchanged.
+
+The Kites VM used by `--verify` is a separate choice with three readable names: `single-cycle` (default),
+`fwd`, `nofwd` (`--vm`, or the **VM** box in the GUI).
+
+```
+./dist/asmopt-cli in.s out.s all --cpu nofwd                  # schedule for a pipeline without forwarding
+./dist/asmopt-cli in.s out.s all --cpu nofwd --verify --vm nofwd   # and check it on that pipeline in Kites
+make run IN=in.s CPU=nofwd VERIFY=1                            # the same through the Makefile
+```
 
 ## Repeating until stable
 
@@ -194,11 +224,14 @@ The window has:
 - a **menu bar** (File, Run, Settings, Help) and a **toolbar** (Open, Optimize, Save, Copy ... Settings, Help),
 - **Load file** / **Clear** buttons right above the input box and **Copy output** / **Save as...** above the
   output box, each with a line count,
-- the pass list and the **Optimize** button on the left, with the **Equivalence check** box under the passes:
+- the pass list and the **Optimize** button on the left, the **Target processor** box under the passes
+  (what `sched` optimizes for; see [Target processor](#target-processor)), and the
+  **Equivalence check** box:
   press **Evaluate** after Optimize, optionally tick **... after every pass**, and choose which
-  **Registers** must match (*Return regs (a0, a1)*, *All registers (x1-x31)* or *Custom...*) and the **VM**.
+  **Registers** must match (*Return regs (a0, a1)*, *All registers (x1-x31)* or *Custom...*) and the **VM**
+  (*Single-cycle*, *5-stage with forwarding*, *5-stage without forwarding*).
   The check runs in the background and the result is shown in the **Equivalence check** tab.
-- **Settings** (Ctrl+,): the `kites-cli` path (leave empty to find it automatically and see which one is
+- **Settings** (Ctrl+,): the target processor (with a table of what each one means), the `kites-cli` path (leave empty to find it automatically and see which one is
   used), the full register list with quick picks (a0-a7, s0-s11, t0-t6, sp/ra), the VM, the time-out and how
   much data memory is compared. The window is not modal and changes apply at once, so you can change
   settings while the optimizer or a check is running; a run that already started keeps its settings, the
@@ -406,7 +439,8 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `Elim_Dead_Code.h/.cpp` | Removes instructions whose result is never used (`dce`). |
 | `Loop_Invariant_Motion.h/.cpp` | Moves computations that do not change inside a loop to a block before the loop (`licm`). |
 | `Loop_Unrolling.h/.cpp` | Fully unrolls loops with a small fixed trip count, and partially unrolls others (`lu`). |
-| `Instruction_Scheduling.h/.cpp` | Reorders instructions inside each block to hide latency; with `schedx` it can also move safe instructions above a branch (`sched`, `schedx`). |
+| `Instruction_Scheduling.h/.cpp` | Reorders instructions inside each block to hide latency; with `schedx` it can also move safe instructions above a branch (`sched`, `schedx`). The latency table comes from the target processor. |
+| `Processor.h/.cpp` | The two target processors (with / without forwarding) and the latencies each gives the scheduler, the three Kites VM choices with readable names, and the `--cpu list` text. |
 
 ### Line types: `src/AssemblyLines/`
 
@@ -448,10 +482,10 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 |------|--------------|
 | `main.cpp` | GUI entry point. Starts the Qt application and opens the file given on the command line, if any. |
 | `MainWindow.h/.cpp` | The main window. Holds the menu bar and toolbar, puts the panels together, opens Settings / Help, and runs the optimizer and the Kites check. |
-| `PassPanel.h/.cpp` | The list of tick boxes for the passes, the Optimize button and summary, and the compact Equivalence check box (on/off, every pass, registers, VM). |
+| `PassPanel.h/.cpp` | The list of tick boxes for the passes, the Target processor box, the Optimize button and summary, and the compact Equivalence check box (every pass, registers, VM). |
 | `EditorPane.h/.cpp` | A text box with a header row (title, line count, buttons such as Load file / Copy output) that shows the input or output code and can highlight lines. |
 | `AppSettings.h/.cpp` | All equivalence-check settings in one struct, saved with QSettings, turned into `EquivalenceChecker::Options`. |
-| `SettingsDialog.h/.cpp` | The Settings window: check on/off, VM, time-out, data size, the register list, the `kites-cli` path. |
+| `SettingsDialog.h/.cpp` | The Settings window: target processor, check VM, time-out, data size, the register list, the `kites-cli` path. |
 | `HelpDialog.h/.cpp` | The Help window: quick start, passes, equivalence check, shortcuts. |
 | `Optimizer.h/.cpp` | Connects the GUI to the pass manager. It lists the passes, parses a pass list, runs the optimizer and captures its log. |
 | `DiffUtil.h/.cpp` | Compares the input and output line by line and sorts every differing line into removed / changed / moved / added (with the matching line in the other box), and counts instructions. |

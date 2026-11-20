@@ -75,6 +75,7 @@ private:
     bool                  haveResult_ = false;
     QString               lastOriginal_, lastOptimized_;
     std::set<std::string> lastPasses_;
+    ::PassManager::Options lastPassOptions_;      // processor + padding of that run
     quint64               resultRevision_ = 0;   // editRevision_ when it was produced
 };
 

@@ -1,11 +1,15 @@
 # RISC-V Assembly Optimizer
 #
 #   make            builds cli                               ->  dist/asmopt-cli
-#	make cli        builds cli                               ->  dist/asmopt-cli
+#   make cli        builds cli                               ->  dist/asmopt-cli
 #   make gui        build the Qt GUI                         ->  dist/asmopt-gui
 #   make appimage   build the GUI as a Linux AppImage        ->  dist/*.AppImage  (needs podman)
 #   make tests      build every test driver                  ->  build/tests/
-#   make clean      delete build/ and the two programs in dist/ 
+#   make sched-test build and run the scheduling test (both pipeline models)
+#   make cpus       list the processors (CPU=fwd or CPU=nofwd, and the Kites VMs)
+#   make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=fwd] [VERIFY=1]
+#                   optimize one file for one processor (VERIFY=1: also check it on Kites)
+#   make clean      delete build/
 
 ifeq ($(origin CXX),default)
 CXX := c++
@@ -22,9 +26,15 @@ OBJ := $(SRC:%.cpp=build/cli/%.o)
 TEST_SRC := $(wildcard tests/test_*.cpp)
 TEST_BIN := $(TEST_SRC:tests/%.cpp=build/tests/%)
 
-.PHONY: all cli gui appimage tests clean
+# make run: what to optimize and for which processor (see "make cpus")
+IN     ?=
+OUT    ?= $(basename $(IN))_opt.s
+PASSES ?= all
+CPU    ?= fwd
 
-all: cli gui appimage
+.PHONY: all cli gui appimage tests sched-test cpus run clean
+
+all: cli
 
 cli: main.cpp $(OBJ)
 	@mkdir -p dist
@@ -35,7 +45,22 @@ build/cli/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-tests: $(TEST_BIN)
+tests: $(TEST_BIN) build/tests/test_SCHED
+
+# the scheduling test lives in its own folder; it checks both latency models
+build/tests/test_SCHED: tests/test_SCHED/test_SCHED.cpp $(OBJ)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $< $(OBJ) -o $@
+
+sched-test: build/tests/test_SCHED
+	./build/tests/test_SCHED
+
+cpus: cli
+	@./dist/asmopt-cli --cpu list
+
+run: cli
+	@test -n "$(IN)" || { echo "usage: make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=name] [VERIFY=1]  (make cpus lists CPU names)"; exit 2; }
+	./dist/asmopt-cli $(IN) $(OUT) $(PASSES) --cpu $(CPU) $(if $(VERIFY),--verify)
 
 build/tests/%: tests/%.cpp $(OBJ)
 	@mkdir -p $(dir $@)

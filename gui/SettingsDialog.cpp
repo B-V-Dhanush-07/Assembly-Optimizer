@@ -28,6 +28,7 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
     setModal(false);
 
     tabs_ = new QTabWidget;
+    tabs_->addTab(buildProcessorPage(), tr("Processor"));
     tabs_->addTab(buildCheckPage(),     tr("Equivalence"));
     tabs_->addTab(buildRegistersPage(), tr("Registers"));
     tabs_->addTab(buildKitesPage(),     tr("Kites simulator"));
@@ -52,17 +53,40 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
     resize(560, 520);
 }
 
+QWidget* SettingsDialog::buildProcessorPage() {
+    auto* page = new QWidget;
+    auto* form = new QFormLayout(page);
+    cpu_ = new QComboBox;
+    for (const auto& choice : AppSettings::processorChoices()) cpu_->addItem(choice.first, choice.second);
+    cpuHint_ = new QLabel;
+    cpuHint_->setWordWrap(true);
+    form->addRow(tr("Target processor:"), cpu_);
+    form->addRow(cpuHint_);
+
+    auto* table = new QLabel(tr(
+        "<table cellpadding='3'>"
+        "<tr><th align='left'>Processor</th><th align='left'>What the scheduler assumes</th></tr>"
+        "<tr><td>5-stage pipeline with forwarding</td><td>ALU 1, load 2, mul 3, div 20 cycles (default)</td></tr>"
+        "<tr><td>5-stage pipeline without forwarding</td><td>ALU/load 3, mul 5, div 22 cycles</td></tr>"
+        "</table>"
+        "<p>With forwarding a result can be used by the very next instruction (a load needs one stall). "
+        "Without it every result has to go through the register file first, so a reader waits two cycles and "
+        "the scheduler puts more independent instructions in between.</p>"));
+    table->setWordWrap(true);
+    table->setTextFormat(Qt::RichText);
+    form->addRow(table);
+
+    connect(cpu_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SettingsDialog::emitChanged);
+    return page;
+}
+
 QWidget* SettingsDialog::buildCheckPage() {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
 
     eachPass_ = new QCheckBox(tr("Evaluate after every pass (slower; finds the pass that breaks it)"));
     vm_ = new QComboBox;
-    vm_->addItem(tr("rvss - single cycle"), "rvss");
-    vm_->addItem(tr("rv5-nh-nf - 5 stage, no hazard unit, no forwarding"), "rv5-nh-nf");
-    vm_->addItem(tr("rv5-h-nf - 5 stage, hazard unit, no forwarding"), "rv5-h-nf");
-    vm_->addItem(tr("rv5-nh-f - 5 stage, no hazard unit, forwarding"), "rv5-nh-f");
-    vm_->addItem(tr("rv5-h-f - 5 stage, hazard unit, forwarding"), "rv5-h-f");
+    for (const auto& choice : AppSettings::vmChoices()) vm_->addItem(choice.first, choice.second);
 
     timeout_ = new QSpinBox;
     timeout_->setRange(1, 600);
@@ -74,7 +98,7 @@ QWidget* SettingsDialog::buildCheckPage() {
     rows_->setToolTip(tr("How much of .data (from 0x10000000) is compared. 128 rows = 1 KB."));
 
     form->addRow(eachPass_);
-    form->addRow(tr("Processor (VM):"), vm_);
+    form->addRow(tr("Kites processor (VM):"), vm_);
     form->addRow(tr("Time-out per run:"), timeout_);
     form->addRow(tr("Data memory compared:"), rows_);
 
@@ -205,7 +229,10 @@ void SettingsDialog::setSettings(const AppSettings& s) {
     settings_ = s;
     eachPass_->setChecked(s.eachPass);
     const int vmIndex = vm_->findData(s.vm);
-    vm_->setCurrentIndex(vmIndex < 0 ? 0 : vmIndex);
+    vm_->setCurrentIndex(vmIndex < 0 ? vm_->findData(QStringLiteral("rvss")) : vmIndex);
+    const int cpuIndex = cpu_->findData(s.processor);
+    cpu_->setCurrentIndex(cpuIndex < 0 ? 0 : cpuIndex);
+    cpuHint_->setText(AppSettings::processorHint(s.processor));
     timeout_->setValue(s.timeoutSeconds);
     rows_->setValue(s.dataRows);
     regReturn_->setChecked(s.registers == AppSettings::Registers::Return);
@@ -219,7 +246,7 @@ void SettingsDialog::setSettings(const AppSettings& s) {
     updateKitesStatus();
 }
 
-void SettingsDialog::showRegistersPage() { tabs_->setCurrentIndex(1); }
+void SettingsDialog::showRegistersPage() { tabs_->setCurrentIndex(2); }
 
 void SettingsDialog::updateKitesStatus() {
     const QString path = settings_.resolvedKitesPath();
@@ -237,6 +264,7 @@ void SettingsDialog::emitChanged() {
     AppSettings s = settings_;
     s.eachPass         = eachPass_->isChecked();
     s.vm               = vm_->currentData().toString();
+    s.processor        = cpu_->currentData().toString();
     s.timeoutSeconds   = timeout_->value();
     s.dataRows         = rows_->value();
     s.kitesPath        = kites_->text().trimmed();

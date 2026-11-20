@@ -86,6 +86,7 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     layout->setContentsMargins(8, 8, 8, 8);
     layout->setSpacing(8);
     layout->addWidget(group);
+    layout->addWidget(buildProcessorBox());
     layout->addWidget(buildEvaluateBox());
     layout->addWidget(runBtn_);
     layout->addWidget(clearBtn);
@@ -104,6 +105,26 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     outer->addWidget(scroll);
 
     setMinimumWidth(240);
+}
+
+// The pipeline the code is optimized for (with / without forwarding): scheduling uses its latencies.
+QWidget* PassPanel::buildProcessorBox() {
+    auto* box = new QGroupBox(tr("Target processor"));
+    auto* v = new QVBoxLayout(box);
+    v->setSpacing(4);
+    cpu_ = new QComboBox;
+    for (const auto& choice : AppSettings::processorChoices()) cpu_->addItem(choice.first, choice.second);
+    cpu_->setToolTip(tr("The pipeline the optimized code will run on. Scheduling reorders instructions to "
+                        "avoid its stalls."));
+    cpu_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    cpu_->setMinimumContentsLength(14);
+    cpuHint_ = new QLabel;
+    cpuHint_->setObjectName(QStringLiteral("hint"));
+    cpuHint_->setWordWrap(true);
+    v->addWidget(cpu_);
+    v->addWidget(cpuHint_);
+    connect(cpu_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PassPanel::controlsChanged);
+    return box;
 }
 
 // Compact "Equivalence check" box. The full set of options is in Settings.
@@ -134,9 +155,10 @@ QWidget* PassPanel::buildEvaluateBox() {
     regsText_->setWordWrap(true);
 
     vm_ = new QComboBox;
-    vm_->addItems({"rvss", "rv5-nh-nf", "rv5-h-nf", "rv5-nh-f", "rv5-h-f"});
-    vm_->setToolTip(tr("Kites processor: single cycle (rvss) or 5-stage with/without hazard unit (h/nh) "
-                       "and forwarding (f/nf)."));
+    for (const auto& choice : AppSettings::vmChoices()) vm_->addItem(choice.first, choice.second);
+    vm_->setToolTip(tr("Which Kites processor runs both programs."));
+    vm_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    vm_->setMinimumContentsLength(10);
 
     kitesInfo_ = new QLabel;
     kitesInfo_->setObjectName(QStringLiteral("hint"));
@@ -190,8 +212,12 @@ void PassPanel::setSettings(const AppSettings& s) {
     settings_ = s;
     eachPass_->setChecked(s.eachPass);
     regs_->setCurrentIndex(static_cast<int>(s.registers));
-    const int vmIndex = vm_->findText(s.vm);
-    vm_->setCurrentIndex(vmIndex < 0 ? 0 : vmIndex);
+    const int vmIndex = vm_->findData(s.vm);
+    vm_->setCurrentIndex(vmIndex < 0 ? vm_->findData(QStringLiteral("rvss")) : vmIndex);
+    const int cpuIndex = cpu_->findData(s.processor);
+    cpu_->setCurrentIndex(cpuIndex < 0 ? 0 : cpuIndex);
+    cpu_->setToolTip(AppSettings::processorLabel(s.processor));
+    cpuHint_->setText(AppSettings::processorHint(s.processor));
     regsText_->setText(tr("Compared: %1").arg(s.registersText()));
 
     const QString kites = s.resolvedKitesPath();
@@ -207,7 +233,8 @@ void PassPanel::controlsChanged() {
     AppSettings s = settings_;
     s.eachPass         = eachPass_->isChecked();
     s.registers        = static_cast<AppSettings::Registers>(regs_->currentIndex());
-    s.vm               = vm_->currentText();
+    s.vm               = vm_->currentData().toString();
+    s.processor        = cpu_->currentData().toString();
     setSettings(s);
     emit settingsEdited(s);
 }

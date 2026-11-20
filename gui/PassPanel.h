@@ -1,7 +1,7 @@
 #ifndef GUI_PASSPANEL_H
 #define GUI_PASSPANEL_H
 
-// Left column: the pass list, the Optimize button and a compact "Equivalence check" box
+// Left column: the pass list, the target processor, the Optimize button and a compact "Equivalence check" box
 // (on/off, after every pass, which registers, VM). Everything else about the check
 // (kites-cli path, the full register list, time-out) is in the Settings dialog; both show
 // the same AppSettings and stay in sync through MainWindow.
@@ -58,6 +58,7 @@ private slots:
 private:
     void passToggled(int index, bool checked);
     QWidget* buildEvaluateBox();
+    QWidget* buildProcessorBox();
     void controlsChanged();
 
     std::vector<QCheckBox*> boxes_;
@@ -69,6 +70,8 @@ private:
 
     AppSettings   settings_;
     bool          updating_   = false;
+    QComboBox*    cpu_        = nullptr;   // target processor (with / without forwarding)
+    QLabel*       cpuHint_    = nullptr;
     QPushButton*  evalBtn_    = nullptr;   // runs the Kites check only when pressed
     QCheckBox*    eachPass_   = nullptr;
     QComboBox*    regs_       = nullptr;

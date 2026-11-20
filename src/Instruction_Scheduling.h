@@ -73,6 +73,7 @@ public:
         Latencies noForwardingLatencies = Latencies::withoutForwarding();   // used when forwarding == false
         bool crossBranch = false;       // the EBB extension
         bool verbose = true;            // print what was changed
+        std::string label;              // pipeline name for the log ("forwarding"), "" = none
         int  maxBlockSize = 2000;       // larger regions are left alone (the DAG is O(n^2))
 
         // The latency table that matches the selected pipeline model.

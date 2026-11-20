@@ -387,7 +387,8 @@ void MainWindow::optimize() {
 
     const std::set<std::string> chosen = passes_->chosenPasses();
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const Optimizer::Result result = Optimizer::run(inPath.toStdString(), outPath.toStdString(), chosen);
+    const Optimizer::Result result = Optimizer::run(inPath.toStdString(), outPath.toStdString(), chosen,
+                                                    settings_.processor.toStdString());
     QApplication::restoreOverrideCursor();
 
     //set log
@@ -444,12 +445,14 @@ void MainWindow::optimize() {
     lastOriginal_   = text;
     lastOptimized_  = outText;
     lastPasses_     = chosen;
+    lastPassOptions_ = settings_.passOptions();   // the per-pass check must re-run the same way
     resultRevision_ = editRevision_;
     haveResult_     = true;
     passes_->setEvaluateEnabled(true);
     passes_->setCheckResult(QString());
-    statusBar()->showMessage(tr("Done - %1 pass(es) run. Press Evaluate to check it on Kites.")
-                                 .arg(static_cast<int>(chosen.size())));
+    statusBar()->showMessage(tr("Done - %1 pass(es) run for %2. Press Evaluate to check it on Kites.")
+                                 .arg(static_cast<int>(chosen.size()))
+                                 .arg(AppSettings::processorLabel(settings_.processor)));
 }
 
 // The Evaluate button: runs the Kites check only now, on the result of the last Optimize.
@@ -494,6 +497,7 @@ void MainWindow::startEquivalenceCheck() {
         return;
     }
     const std::set<std::string> passes = lastPasses_;
+    const ::PassManager::Options passOptions = lastPassOptions_;
     checkRevision_ = editRevision_;
 
     // a copy: changing the settings while this check runs only affects the next one
@@ -504,7 +508,7 @@ void MainWindow::startEquivalenceCheck() {
     const bool eachPass = settings_.eachPass && !passes.empty();
     check_->setText((eachPass ? tr("Checking every pass on Kites (%1), comparing %2...")
                               : tr("Checking equivalence on Kites (%1), comparing %2..."))
-                        .arg(settings_.vm, settings_.registersText()));
+                        .arg(AppSettings::vmLabel(settings_.vm), settings_.registersText()));
     tabs_->setCurrentWidget(check_);
     statusBar()->showMessage(tr("Checking equivalence on Kites..."));
 
@@ -513,9 +517,8 @@ void MainWindow::startEquivalenceCheck() {
     clock->start();
     const std::string original = a.toStdString(), optimized = b.toStdString();
     const std::string stepwiseOut = checkDir_->filePath(QStringLiteral("stepwise.s")).toStdString();
-    QThread* thread = QThread::create([outcome, original, optimized, stepwiseOut, options, passes, eachPass] {
+    QThread* thread = QThread::create([outcome, original, optimized, stepwiseOut, options, passes, passOptions, eachPass] {
         if (eachPass) {
-            ::PassManager::Options passOptions;
             const StepVerifier::Result r = StepVerifier::run(original, stepwiseOut, passes, passOptions, options);
             outcome->ran = r.ran && r.error.empty();
             outcome->equivalent = r.equivalent;

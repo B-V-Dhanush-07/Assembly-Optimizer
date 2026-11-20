@@ -31,6 +31,7 @@ signals:
     void changed(const AppSettings& settings);
 
 private:
+    QWidget* buildProcessorPage();
     QWidget* buildCheckPage();
     QWidget* buildRegistersPage();
     QWidget* buildKitesPage();
@@ -42,6 +43,8 @@ private:
     bool updating_ = false;
 
     QTabWidget*   tabs_      = nullptr;
+    QComboBox*    cpu_       = nullptr;
+    QLabel*       cpuHint_   = nullptr;
     QCheckBox*    eachPass_  = nullptr;
     QComboBox*    vm_        = nullptr;
     QRadioButton* regReturn_ = nullptr;
