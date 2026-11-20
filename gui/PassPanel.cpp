@@ -13,6 +13,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "DiffUtil.h"
 #include "Optimizer.h"
 
 PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
@@ -61,16 +62,22 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     clearBtn->setCursor(Qt::PointingHandCursor);
     connect(clearBtn, &QPushButton::clicked, this, &PassPanel::clearAllRequested);
 
-    auto* cardBtn = new QPushButton(tr("RISC-V reference card"));
-    cardBtn->setToolTip(tr("Open the RISC-V reference card in this program (F2)"));
-    cardBtn->setCursor(Qt::PointingHandCursor);
-    connect(cardBtn, &QPushButton::clicked, this, &PassPanel::referenceCardRequested);
-
     summary_ = new QLabel;
     summary_->setWordWrap(true);
 
-    auto* legend = new QLabel(tr("<span style='color:#d03c3c'>&#9632;</span> removed / changed in input&nbsp;&nbsp; "
-                                 "<span style='color:#2e9a46'>&#9632;</span> new / changed in output"));
+    // one row per colour, the same colours DiffUtil gives the lines and gutter markers
+    auto swatch = [](DiffUtil::Change kind) {
+        return QStringLiteral("<span style='color:%1'>&#9632;</span>").arg(DiffUtil::color(kind).name());
+    };
+    auto* legend = new QLabel(
+        tr("<table cellspacing='0' cellpadding='1'>"
+           "<tr><td>%1</td><td><b>Removed</b> &minus; deleted from the input</td></tr>"
+           "<tr><td>%2</td><td><b>Changed</b> ~N rewritten (N = line in the other box)</td></tr>"
+           "<tr><td>%3</td><td><b>Moved</b> &rarr;N / &larr;N reordered, same instruction</td></tr>"
+           "<tr><td>%4</td><td><b>Added</b> + new in the output</td></tr>"
+           "</table>Hover a marker in the line-number column for details; click &rarr;N / ~N to jump.")
+            .arg(swatch(DiffUtil::Change::Removed), swatch(DiffUtil::Change::Changed),
+                 swatch(DiffUtil::Change::Moved), swatch(DiffUtil::Change::Added)));
     legend->setObjectName(QStringLiteral("hint"));
     legend->setWordWrap(true);
 
@@ -82,7 +89,6 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     layout->addWidget(buildEvaluateBox());
     layout->addWidget(runBtn_);
     layout->addWidget(clearBtn);
-    layout->addWidget(cardBtn);
     layout->addWidget(summary_);
     layout->addWidget(legend);
     layout->addStretch(1);

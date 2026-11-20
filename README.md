@@ -177,6 +177,18 @@ itself is unchanged.
 
 The optional `file.s` is opened on start. In the window you can tick the passes you want (the same ones as the CLI), run them, and compare the original with the optimized code.
 
+After **Optimize** every line that differs is coloured, in both boxes, and gets a tag in the line-number column:
+
+| Colour | Tag | Meaning |
+|--------|-----|---------|
+| red | `−` | **Removed**: the input line is gone |
+| amber | `~12` | **Changed**: rewritten in place; the new (or old) text is line 12 of the other box |
+| blue | `→12` / `←5` | **Moved**: the same instruction, reordered (scheduling, LICM); input line 5 is output line 12 |
+| green | `+` | **Added**: new in the output (unrolling, rewrites) |
+
+Hover a tag for a one-line explanation, click `→N` / `~N` to jump to the matching line in the other box.
+The summary under **Optimize** counts each kind (for example `3 removed · 2 changed · 5 moved`).
+
 The window has:
 
 - a **menu bar** (File, Run, Settings, Help) and a **toolbar** (Open, Optimize, Save, Copy ... Settings, Help),
@@ -442,7 +454,8 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 | `SettingsDialog.h/.cpp` | The Settings window: check on/off, VM, time-out, data size, the register list, the `kites-cli` path. |
 | `HelpDialog.h/.cpp` | The Help window: quick start, passes, equivalence check, shortcuts. |
 | `Optimizer.h/.cpp` | Connects the GUI to the pass manager. It lists the passes, parses a pass list, runs the optimizer and captures its log. |
-| `DiffUtil.h/.cpp` | Compares the input and output line by line (to colour the changes) and counts instructions. |
+| `DiffUtil.h/.cpp` | Compares the input and output line by line and sorts every differing line into removed / changed / moved / added (with the matching line in the other box), and counts instructions. |
+| `CodeEditor.h/.cpp` | The code box: line-number column with the change markers (coloured strip, `~12` / `→12` tag, tool tip, click to jump). |
 
 ### Packaging: `packaging/`
 

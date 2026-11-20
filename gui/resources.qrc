@@ -1,9 +1,0 @@
-<RCC>
-    <qresource prefix="/">
-        <file>resources/riscv_card-5.png</file>
-        <file>resources/riscv_card-1.png</file>
-        <file>resources/riscv_card-2.png</file>
-        <file>resources/riscv_card-3.png</file>
-        <file>resources/riscv_card-4.png</file>
-    </qresource>
-</RCC>

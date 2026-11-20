@@ -14,6 +14,7 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextEdit>
+#include <QTimer>
 #include <QVBoxLayout>
 
 EditorPane::EditorPane(const QString& title, bool readOnly, const QString& placeholder,
@@ -26,6 +27,7 @@ EditorPane::EditorPane(const QString& title, bool readOnly, const QString& place
     edit_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     edit_->setLineWrapMode(QPlainTextEdit::NoWrap);
     connect(edit_, &QPlainTextEdit::textChanged, this, &EditorPane::textEdited);
+    connect(edit_, &CodeEditor::markClicked, this, &EditorPane::markClicked);
 
     connect(edit_, &QPlainTextEdit::blockCountChanged, this, &EditorPane::updateInfo);
     connect(edit_, &QPlainTextEdit::textChanged, this, &EditorPane::updateInfo);
@@ -82,7 +84,56 @@ void EditorPane::clear() {
 }
 
 void EditorPane::clearHighlights() {
+    changeSelections_.clear();
     edit_->setExtraSelections(QList<QTextEdit::ExtraSelection>());
+    edit_->clearMarks();
+}
+
+void EditorPane::showChanges(const QVector<DiffUtil::LineMark>& marks, bool inInput) {
+    QList<QTextEdit::ExtraSelection> selections;
+    QHash<int, CodeEditor::Mark> gutter;
+    for (const DiffUtil::LineMark& m : marks) {
+        const QTextBlock block = edit_->document()->findBlockByNumber(m.line);
+        if (!block.isValid()) continue;
+
+        QColor background = DiffUtil::color(m.kind);
+        background.setAlpha(m.kind == DiffUtil::Change::Moved ? 55 : 70);
+        QTextEdit::ExtraSelection sel;
+        sel.format.setBackground(background);
+        sel.format.setProperty(QTextFormat::FullWidthSelection, true);
+        sel.cursor = QTextCursor(block);
+        selections.append(sel);
+
+        CodeEditor::Mark g;
+        g.color   = DiffUtil::color(m.kind);
+        g.tag     = DiffUtil::tag(m, inInput);
+        g.toolTip = DiffUtil::toolTip(m, inInput);
+        g.partner = m.partner;
+        gutter.insert(m.line, g);
+    }
+    edit_->setExtraSelections(selections);
+    edit_->setMarks(gutter);
+    changeSelections_ = selections;
+}
+
+void EditorPane::revealLine(int line) {
+    const QTextBlock block = edit_->document()->findBlockByNumber(line);
+    if (!block.isValid()) return;
+    QTextCursor cursor(block);
+    edit_->setTextCursor(cursor);
+    edit_->centerCursor();
+
+    // a short outline flash on top of the change colours, so the eye finds the line
+    QTextEdit::ExtraSelection flash;
+    flash.format.setBackground(palette().color(QPalette::Highlight));
+    flash.format.setForeground(palette().color(QPalette::HighlightedText));
+    flash.format.setProperty(QTextFormat::FullWidthSelection, true);
+    flash.cursor = cursor;
+    QList<QTextEdit::ExtraSelection> withFlash = changeSelections_;
+    withFlash.append(flash);
+    edit_->setExtraSelections(withFlash);
+    // put back whatever the change colours are by then (they may have been replaced)
+    QTimer::singleShot(900, edit_, [this] { edit_->setExtraSelections(changeSelections_); });
 }
 
 void EditorPane::highlightLines(const QVector<int>& lines, const QColor& color) {
@@ -98,4 +149,5 @@ void EditorPane::highlightLines(const QVector<int>& lines, const QColor& color) 
         selections.append(sel);
     }
     edit_->setExtraSelections(selections);
+    changeSelections_ = selections;
 }

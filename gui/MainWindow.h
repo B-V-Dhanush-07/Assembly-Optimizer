@@ -14,7 +14,6 @@
 #include "AppSettings.h"
 
 class HelpDialog;
-class ReferenceCardDialog;
 class SettingsDialog;
 class QTabWidget;
 class CyclesView;
@@ -40,7 +39,6 @@ private slots:
     void optimize();
     void evaluate();      // Evaluate button: Kites check of the last Optimize result
     void clearAll();      // empties input, output, pass log and check result
-    void openReferenceCard();
     void inputEdited();
     void openSettings(bool registersPage = false);
     void openHelp();
@@ -70,7 +68,6 @@ private:
     AppSettings     settings_;
     SettingsDialog* settingsDialog_ = nullptr;   // created on first use
     HelpDialog*     helpDialog_     = nullptr;
-    ReferenceCardDialog* cardDialog_ = nullptr;   // created on first use
 
     QString currentPath_;
 

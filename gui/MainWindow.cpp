@@ -28,7 +28,6 @@
 #include "DiffUtil.h"
 #include "EditorPane.h"
 #include "HelpDialog.h"
-#include "ReferenceCardDialog.h"
 #include "SettingsDialog.h"
 #include "PassPanel.h"
 #include "Optimizer.h"
@@ -64,10 +63,12 @@ void MainWindow::buildLayout() {
     connect(passes_, &PassPanel::optimizeRequested, this, &MainWindow::optimize);
     connect(passes_, &PassPanel::evaluateRequested,     this, &MainWindow::evaluate);
     connect(passes_, &PassPanel::clearAllRequested,     this, &MainWindow::clearAll);
-    connect(passes_, &PassPanel::referenceCardRequested, this, &MainWindow::openReferenceCard);
     connect(passes_, &PassPanel::settingsEdited,    this, &MainWindow::applySettings);
     connect(passes_, &PassPanel::settingsRequested, this, &MainWindow::openSettings);
     connect(input_,  &EditorPane::textEdited,       this, &MainWindow::inputEdited);
+    // click a Changed / Moved marker in one box: show the matching line in the other box
+    connect(input_,  &EditorPane::markClicked, output_, [this](int, int partner) { output_->revealLine(partner); });
+    connect(output_, &EditorPane::markClicked, input_,  [this](int, int partner) { input_->revealLine(partner); });
 
     // buttons right above the boxes they act on
     QStyle* st = style();
@@ -151,12 +152,6 @@ void MainWindow::buildActions() {
     clearAct->setToolTip(tr("Empty input, output, pass log and check result (Ctrl+Shift+L)"));
     connect(clearAct, &QAction::triggered, this, &MainWindow::clearAll);
 
-    auto* cardAct = new QAction(st->standardIcon(QStyle::SP_FileIcon), tr("RISC-V &reference card"), this);
-    cardAct->setShortcut(QKeySequence(Qt::Key_F2));
-    cardAct->setIconText(tr("Ref. card"));
-    cardAct->setToolTip(tr("Open the RISC-V reference card (F2)"));
-    connect(cardAct, &QAction::triggered, this, &MainWindow::openReferenceCard);
-
     auto* settingsAct = new QAction(st->standardIcon(QStyle::SP_FileDialogContentsView), tr("&Settings..."), this);
     settingsAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     settingsAct->setMenuRole(QAction::PreferencesRole);
@@ -193,7 +188,6 @@ void MainWindow::buildActions() {
 
     QMenu* helpMenu = menuBar()->addMenu(tr("&Help"));
     helpMenu->addAction(helpAct);
-    helpMenu->addAction(cardAct);
     helpMenu->addSeparator();
     helpMenu->addAction(aboutAct);
 
@@ -213,7 +207,6 @@ void MainWindow::buildActions() {
     auto* spacer = new QWidget;
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     bar->addWidget(spacer);
-    bar->addAction(cardAct);
     bar->addAction(settingsAct);
     bar->addAction(helpAct);
 }
@@ -236,13 +229,6 @@ void MainWindow::openSettings(bool registersPage) {
     settingsDialog_->show();
     settingsDialog_->raise();
     settingsDialog_->activateWindow();
-}
-
-void MainWindow::openReferenceCard() {
-    if (!cardDialog_) cardDialog_ = new ReferenceCardDialog(this);
-    cardDialog_->show();
-    cardDialog_->raise();
-    cardDialog_->activateWindow();
 }
 
 void MainWindow::clearAll() {
@@ -351,6 +337,7 @@ void MainWindow::copyOutput() {
 void MainWindow::inputEdited() {
     ++editRevision_;
     input_->clearHighlights();
+    output_->clearHighlights();   // the markers point at lines of the old input
     check_->clear();
     passes_->setCheckResult(QString());
     passes_->setEvaluateEnabled(false);   // the output no longer belongs to this input
@@ -435,8 +422,8 @@ void MainWindow::optimize() {
     //finding the different lines
     const DiffUtil::Diff diff = DiffUtil::diffLines(inLines, outLines, offset);
     if (!diff.skipped) {
-        input_->highlightLines(diff.onlyInA, QColor(220, 60, 60, 70));
-        output_->highlightLines(diff.onlyInB, QColor(50, 170, 80, 70));
+        input_->showChanges(diff.input, true);
+        output_->showChanges(diff.output, false);
     } else {
         input_->clearHighlights();
         output_->clearHighlights();
@@ -445,10 +432,13 @@ void MainWindow::optimize() {
     //summary of changed instructions mentioned in left column
     const int before = DiffUtil::countInstructions(text);
     const int after  = DiffUtil::countInstructions(outText);
-    passes_->setSummary(tr("<b>Instructions:</b> %1 &rarr; %2 (%3%4)")
+    QString lines = diff.skipped ? tr("too large to compare") : DiffUtil::summary(diff);
+    if (lines.isEmpty()) lines = tr("no change");
+    passes_->setSummary(tr("<b>Instructions:</b> %1 &rarr; %2 (%3%4)<br><b>Lines:</b> %5")
                             .arg(before).arg(after)
                             .arg(after - before > 0 ? QStringLiteral("+") : QString())
-                            .arg(after - before));
+                            .arg(after - before)
+                            .arg(lines.toHtmlEscaped()));
 
     // remember this pair: the Evaluate button checks exactly it, whenever it is pressed
     lastOriginal_   = text;

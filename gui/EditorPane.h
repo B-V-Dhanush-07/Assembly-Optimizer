@@ -4,9 +4,13 @@
 //this is like textboxes
 
 #include <QColor>
+#include <QList>
 #include <QString>
+#include <QTextEdit>
 #include <QVector>
 #include <QWidget>
+
+#include "DiffUtil.h"
 
 class QHBoxLayout;
 class QIcon;
@@ -31,10 +35,17 @@ public:
 
     // Colour whole lines (0-based line numbers). Replaces earlier highlights.
     void highlightLines(const QVector<int>& lines, const QColor& color);
-    void clearHighlights();
+    // Colour every changed line by its kind and put a marker in the gutter (DiffUtil).
+    // inInput: these marks belong to the input box (decides the arrow direction and texts).
+    void showChanges(const QVector<DiffUtil::LineMark>& marks, bool inInput);
+    void clearHighlights();          // removes line colours and gutter markers
+
+    // Scroll so 'line' (0-based) is visible, put the cursor there and flash it.
+    void revealLine(int line);
 
 signals:
-    void textEdited();  
+    void textEdited();
+    void markClicked(int line, int partner);   // a gutter marker with a partner line was clicked
 
 private:
     void updateInfo();
@@ -42,6 +53,7 @@ private:
     CodeEditor*     edit_    = nullptr;
     QHBoxLayout*    header_  = nullptr;
     QLabel*         info_    = nullptr;   // "12 lines"
+    QList<QTextEdit::ExtraSelection> changeSelections_;   // the current change colours
 };
 
 #endif

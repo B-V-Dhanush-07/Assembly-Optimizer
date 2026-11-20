@@ -47,7 +47,6 @@ signals:
     void optimizeRequested();                         // the Optimize button was pressed
     void evaluateRequested();                         // the Evaluate button (in the box) was pressed
     void clearAllRequested();                         // the Clear all button was pressed
-    void referenceCardRequested();                    // the RISC-V card button was pressed
     void settingsEdited(const AppSettings& settings); // a control in the Evaluate box changed
     void settingsRequested(bool registersPage);       // "Settings..." / "Custom..." was chosen
 
