@@ -12,11 +12,14 @@
 #include <string>
 
 #include "AppSettings.h"
+#include "DiffUtil.h"
 
 class HelpDialog;
 class SettingsDialog;
 class QTabWidget;
 class CyclesView;
+class AnalyticsStrip;
+class AnalyticsView;
 namespace EquivalenceChecker { struct Report; }
 class QTemporaryDir;
 
@@ -45,6 +48,7 @@ private slots:
     void about();
     void applySettings(const AppSettings& settings);   // from the panel or the dialog
     void updateSummary();   // text under Optimize: instructions, lines, estimated cycles
+    void refreshAnalytics();   // strip above the code boxes + Analytics tab
     // Bottom panel (pass log, check, cycles): 0 = collapsed to its tab bar, 1 = normal, 2 = full height.
     void setBottomPanel(int state);
     void showBottomTab(QWidget* page);   // switch tab, un-collapsing the panel if needed
@@ -69,6 +73,10 @@ private:
     int         panelState_ = 1;
     QList<int>  normalSizes_;        // splitter sizes to go back to from collapsed / full
     QString     summaryBase_;        // instructions + lines part of the summary
+    AnalyticsStrip* strip_     = nullptr;   // improvement tiles above the code boxes
+    AnalyticsView*  analytics_ = nullptr;   // charts tab
+    QString         lastLog_;               // pass log of the last Optimize
+    int             lastInstrBefore_ = 0, lastInstrAfter_ = 0;
 
     std::unique_ptr<QTemporaryDir> checkDir_;   // copies of in/out while the check runs
     bool checking_ = false;
@@ -87,6 +95,7 @@ private:
     std::set<std::string> lastPasses_;
     ::PassManager::Options lastPassOptions_;      // processor + padding of that run
     quint64               resultRevision_ = 0;   // editRevision_ when it was produced
+    DiffUtil::Diff        lastDiff_;
 };
 
 #endif

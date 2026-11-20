@@ -53,6 +53,13 @@ QPushButton#primary {
 QPushButton#primary:hover    { background: palette(link); }
 QPushButton#primary:disabled { background: palette(mid); }
 
+QFrame#statTile {
+    border: 1px solid palette(mid);
+    border-radius: 8px;
+    background: palette(base);
+}
+QLabel#statValue { font-size: 18px; font-weight: 600; }
+
 QSplitter::handle { background: transparent; }
 QSplitter::handle:horizontal { width: 6px; }
 QSplitter::handle:vertical   { height: 6px; }

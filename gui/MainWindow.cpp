@@ -23,10 +23,12 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
+#include <QVBoxLayout>
 #include <QStyle>
 #include <QToolBar>
 #include <QToolButton>
 
+#include "AnalyticsView.h"
 #include "CyclesView.h"
 #include "DiffUtil.h"
 #include "EditorPane.h"
@@ -94,15 +96,26 @@ void MainWindow::buildLayout() {
     editors->addWidget(input_);
     editors->addWidget(output_);
 
+    // improvement tiles right above the two code boxes
+    strip_ = new AnalyticsStrip;
+    auto* top = new QWidget;
+    auto* topLayout = new QVBoxLayout(top);
+    topLayout->setContentsMargins(0, 0, 0, 0);
+    topLayout->setSpacing(0);
+    topLayout->addWidget(strip_);
+    topLayout->addWidget(editors, 1);
+
     //splitter b/w input,output panes and pass log panes
     auto* vertical = new QSplitter(Qt::Vertical);
     vertical_ = vertical;
-    vertical->addWidget(editors);
+    vertical->addWidget(top);
     tabs_ = new QTabWidget;
     tabs_->addTab(log_,    tr("Pass log"));
     tabs_->addTab(check_,  tr("Equivalence check"));
     cycles_ = new CyclesView;
     tabs_->addTab(cycles_, tr("Cycles && time"));
+    analytics_ = new AnalyticsView;
+    tabs_->addTab(analytics_, tr("Analytics"));
     connect(cycles_, &CyclesView::estimated, this, &MainWindow::updateSummary);
     vertical->addWidget(tabs_);
     vertical->setStretchFactor(0, 4);
@@ -305,6 +318,9 @@ void MainWindow::clearAll() {
     passes_->setSummary(QString());
     summaryBase_.clear();
     cycles_->clear();
+    lastLog_.clear();
+    strip_->clear();
+    analytics_->clear();
     haveResult_ = false;
     lastOriginal_.clear();
     lastOptimized_.clear();
@@ -345,6 +361,8 @@ bool MainWindow::loadFile(const QString& path) {
     log_->clear();
     check_->clear();
     cycles_->clear();
+    strip_->clear();
+    analytics_->clear();
     passes_->setCheckResult(QString());
     passes_->setSummary(QString());
     summaryBase_.clear();
@@ -457,6 +475,8 @@ void MainWindow::optimize() {
         const QString error = QString::fromUtf8(result.error.c_str());
         output_->clear();
         cycles_->clear();
+        strip_->clear();
+        analytics_->clear();
         summaryBase_.clear();
         passes_->setSummary(QStringLiteral("<span style='color:#d03c3c'><b>%1</b></span>").arg(tr("Failed")));
         statusBar()->showMessage(tr("Optimizer error: %1").arg(error));
@@ -502,9 +522,10 @@ void MainWindow::optimize() {
                        .arg(after - before)
                        .arg(lines.toHtmlEscaped());
     passes_->setSummary(summaryBase_);
-    // estimated cycles before / after on the target processor (fills the Cycles & time tab and
-    // adds a line to the summary through updateSummary)
-    cycles_->setPrograms(text, outText, settings_.processor, settings_.processor);
+    lastLog_ = QString::fromUtf8(result.log.c_str());
+    lastDiff_ = diff;
+    lastInstrBefore_ = before;
+    lastInstrAfter_ = after;
 
     // remember this pair: the Evaluate button checks exactly it, whenever it is pressed
     lastOriginal_   = text;
@@ -513,6 +534,9 @@ void MainWindow::optimize() {
     lastPassOptions_ = settings_.passOptions();   // the per-pass check must re-run the same way
     resultRevision_ = editRevision_;
     haveResult_     = true;
+    // estimated cycles before / after on the target processor (fills the Cycles & time tab and
+    // adds a line to the summary through updateSummary, which also refreshes the analytics)
+    cycles_->setPrograms(text, outText, settings_.processor, settings_.processor);
     passes_->setEvaluateEnabled(true);
     passes_->setCheckResult(QString());
     statusBar()->showMessage(tr("Done - %1 pass(es) run for %2. Press Evaluate to check it on Kites.")
@@ -563,6 +587,26 @@ void MainWindow::updateSummary() {
                          speed >= 1.0 ? tr("%1x faster").arg(speed, 0, 'f', 2) : tr("%1x slower").arg(1.0 / speed, 0, 'f', 2));
     }
     passes_->setSummary(text);
+    refreshAnalytics();
+}
+
+void MainWindow::refreshAnalytics() {
+    if (!haveResult_ && lastLog_.isEmpty() && !cycles_->hasResult()) return;
+    AnalyticsUi::Snapshot s;
+    s.valid       = true;
+    s.processor   = AppSettings::processorLabel(settings_.processor);
+    s.instrBefore = lastInstrBefore_;
+    s.instrAfter  = lastInstrAfter_;
+    s.diff        = lastDiff_;
+    s.rounds      = Analytics::rounds(lastLog_);
+    s.passesRun   = static_cast<int>(lastPasses_.size());
+    s.passes      = Analytics::passActivity(lastLog_);
+    s.mixBefore   = Analytics::instructionMix(lastOriginal_);
+    s.mixAfter    = Analytics::instructionMix(lastOptimized_);
+    s.haveCycles  = cycles_->hasResult();
+    if (s.haveCycles) { s.before = cycles_->before(); s.after = cycles_->after(); }
+    strip_->setSnapshot(s);
+    analytics_->setSnapshot(s);
 }
 
 // The Evaluate button: runs the Kites check only now, on the result of the last Optimize.

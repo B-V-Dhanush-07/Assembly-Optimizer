@@ -256,6 +256,13 @@ After **Optimize** every line that differs is coloured, in both boxes, and gets 
 | green | `+` | **Added**: new in the output (unrolling, rewrites) |
 
 Hover a tag for a one-line explanation, click `→N` / `~N` to jump to the matching line in the other box.
+
+**How much did it improve?** After Optimize a row of tiles above the code boxes shows the result at a glance:
+instructions (before → after, %), estimated cycles and speed-up, stall cycles, estimated run
+time, changed lines, and how many of the ticked passes changed something (and in how many rounds). The
+**Analytics** tab has the details as small charts (hover any bar for its numbers): *before vs after* for every
+metric, *changes per pass* (counted from the pass log), and the *instruction mix* (ALU, load, store, mul/div,
+branch/jump, NOP) before and after.
 The summary under **Optimize** counts each kind (for example `3 removed · 2 changed · 5 moved`).
 
 The window has:
@@ -531,6 +538,8 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 | `SettingsDialog.h/.cpp` | The Settings window: target processor, check VM, time-out, data size, the register list, the `kites-cli` path. |
 | `HelpDialog.h/.cpp` | The Help window: quick start, passes, equivalence check, shortcuts. |
 | `Optimizer.h/.cpp` | Connects the GUI to the pass manager. It lists the passes, parses a pass list, runs the optimizer and captures its log. |
+| `Analytics.h/.cpp` | Works out the analytics numbers: changes per pass (from the pass log), rounds, instruction mix. |
+| `AnalyticsView.h/.cpp` | The improvement tiles above the code boxes and the *Analytics* tab charts. |
 | `CyclesView.h/.cpp` | The *Cycles & time* tab: before/after table of the cycle estimate, the busiest blocks, clock and loop assumption. |
 | `DiffUtil.h/.cpp` | Compares the input and output line by line and sorts every differing line into removed / changed / moved / added (with the matching line in the other box), and counts instructions. |
 | `CodeEditor.h/.cpp` | The code box: line-number column with the change markers (coloured strip, `~12` / `→12` tag, tool tip, click to jump). |
