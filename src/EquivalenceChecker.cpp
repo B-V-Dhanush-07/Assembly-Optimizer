@@ -1,5 +1,6 @@
 #include "EquivalenceChecker.h"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -524,18 +525,81 @@ std::string programOutput(const std::string& kitesStdout) {
     return out;
 }
 
+const char* const kAbi[32] = {"zero","ra","sp","gp","tp","t0","t1","t2","s0","s1","a0","a1","a2","a3","a4","a5",
+                              "a6","a7","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11","t3","t4","t5","t6"};
+
+// "x10" -> 10, anything else -> -1
+int xIndex(const std::string& x) {
+    if (x.size() < 2 || x.size() > 3 || x[0] != 'x') return -1;
+    for (size_t i = 1; i < x.size(); i++)
+        if (!std::isdigit(static_cast<unsigned char>(x[i]))) return -1;
+    const int n = std::atoi(x.c_str() + 1);
+    return n < 32 ? n : -1;
+}
+
 // x10 -> "x10 (a0)" for nicer messages.
 std::string regName(const std::string& x) {
-    static const char* abi[32] = {"zero","ra","sp","gp","tp","t0","t1","t2","s0","s1","a0","a1","a2","a3","a4","a5",
-                                  "a6","a7","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11","t3","t4","t5","t6"};
-    if (x.size() > 1 && x[0] == 'x') {
-        const int n = std::atoi(x.c_str() + 1);
-        if (n >= 0 && n < 32) return x + " (" + abi[n] + ")";
-    }
-    return x;
+    const int n = xIndex(x);
+    return n < 0 ? x : x + " (" + kAbi[n] + ")";
 }
 
 }  // namespace
+
+std::string abiName(const std::string& xreg) {
+    const int n = xIndex(xreg);
+    return n < 0 ? xreg : kAbi[n];
+}
+
+bool parseRegisterList(const std::string& list, std::set<std::string>* out, std::string* error) {
+    std::set<std::string> regs;
+    std::string lower;
+    for (char c : list) if (!std::isspace(static_cast<unsigned char>(c))) lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (lower.empty() || lower == "ret" || lower == "return") {
+        regs = {"x10", "x11"};
+    } else if (lower == "all") {
+        for (int i = 1; i < 32; i++) regs.insert("x" + std::to_string(i));
+    } else {
+        std::stringstream ss(lower);
+        std::string item;
+        while (std::getline(ss, item, ',')) {
+            if (item.empty()) continue;
+            int n = xIndex(item);
+            if (n < 0 && item == "fp") n = 8;
+            for (int i = 0; n < 0 && i < 32; i++) if (item == kAbi[i]) n = i;
+            if (n < 0) { if (error) *error = "unknown register '" + item + "'"; return false; }
+            if (n == 0) continue;                                   // x0 is always 0
+            regs.insert("x" + std::to_string(n));
+        }
+        if (regs.empty()) { if (error) *error = "no registers chosen"; return false; }
+    }
+    if (out) *out = regs;
+    return true;
+}
+
+std::set<std::string> comparedRegisters(const Options& options) {
+    if (!options.registers.empty()) return options.registers;
+    return {"x10", "x11"};
+}
+
+std::string describeRegisters(const std::set<std::string>& regs) {
+    if (regs.size() >= 31) return "all registers (x1-x31)";
+    std::vector<int> nums;
+    for (const auto& r : regs) if (xIndex(r) >= 0) nums.push_back(xIndex(r));
+    std::sort(nums.begin(), nums.end());
+    std::string out;
+    for (int n : nums) out += (out.empty() ? "" : ", ") + std::string(kAbi[n]);
+    return out.empty() ? "none" : out;
+}
+
+std::string describeRegistersBoth(const std::set<std::string>& regs) {
+    if (regs.size() >= 31) return "all registers (x1-x31)";
+    std::vector<int> nums;
+    for (const auto& r : regs) if (xIndex(r) >= 0) nums.push_back(xIndex(r));
+    std::sort(nums.begin(), nums.end());
+    std::string out;
+    for (int n : nums) out += (out.empty() ? "" : ", ") + std::string(kAbi[n]) + " (x" + std::to_string(n) + ")";
+    return out.empty() ? "none" : out;
+}
 
 std::string findKites(const std::string& programDir) {
     if (const char* env = std::getenv("ASMOPT_KITES"))
@@ -661,20 +725,22 @@ Report compare(const RunResult& original, const std::string& optimizedPath, cons
                 rep.differences.push_back("memory " + kv.first + ": original " + kv.second + ", optimized " + other);
         }
 
+        const std::set<std::string> chosen = comparedRegisters(options);
+        rep.compared = chosen;
         for (const auto& kv : rep.original.registers) {
             if (kv.first == "x0") continue;
             auto it = rep.optimized.registers.find(kv.first);
             const std::string other = it == rep.optimized.registers.end() ? "(missing)" : it->second;
             if (other == kv.second) continue;
             const std::string msg = regName(kv.first) + ": original " + kv.second + ", optimized " + other;
-            if (kv.first == "x10" || kv.first == "x11") rep.differences.push_back("return register " + msg);
-            else rep.notes.push_back(msg + "  (dead at exit - allowed)");
+            if (chosen.count(kv.first)) rep.differences.push_back("register " + msg);
+            else rep.notes.push_back(msg + "  (not compared - allowed)");
         }
     }
 
     if (isPipelined(options.vm)) {
-        rep.notes.push_back("on " + options.vm + " Kites does not run print syscalls: only data memory and a0/a1 "
-                            "are compared, and an ecall with a7 = 10 ends the program");
+        rep.notes.push_back("on " + options.vm + " Kites does not run print syscalls: only data memory and the "
+                            "chosen registers are compared, and an ecall with a7 = 10 ends the program");
         if (hazardPadding(options.vm) > 0)
             rep.notes.push_back(options.vm + " has no hazard detection: the checker put " +
                                 std::to_string(hazardPadding(options.vm)) +
@@ -683,7 +749,8 @@ Report compare(const RunResult& original, const std::string& optimizedPath, cons
 
     rep.equivalent = rep.differences.empty();
     rep.summary = rep.equivalent
-        ? "EQUIVALENT: same output, same data memory and same a0/a1 on Kites (" + options.vm + ")"
+        ? "EQUIVALENT: same output, same data memory and same " + describeRegisters(comparedRegisters(options)) +
+              " on Kites (" + options.vm + ")"
         : "NOT equivalent: " + std::to_string(rep.differences.size()) + " difference(s) on Kites (" + options.vm + ")";
     return rep;
 }
@@ -700,9 +767,19 @@ std::string Report::toText() const {
             auto it = r.registers.find(x);
             return it == r.registers.end() ? std::string("?") : it->second;
         };
-        out << "  a0 original = " << get(original, "x10");
-        if (optimized.ok) out << ", optimized = " << get(optimized, "x10");
-        out << '\n';
+        const std::set<std::string> regs = compared.empty() ? std::set<std::string>{"x10", "x11"} : compared;
+        out << "  compared registers: " << describeRegistersBoth(regs) << '\n';
+        if (regs.size() <= 8) {
+            std::vector<std::string> ordered(regs.begin(), regs.end());
+            std::sort(ordered.begin(), ordered.end(), [](const std::string& a, const std::string& b) {
+                return xIndex(a) < xIndex(b);
+            });
+            for (const auto& x : ordered) {
+                out << "  " << abiName(x) << " (" << x << ") original = " << get(original, x.c_str());
+                if (optimized.ok) out << ", optimized = " << get(optimized, x.c_str());
+                out << '\n';
+            }
+        }
         if (!original.output.empty()) out << "  program output:\n" << original.output;
     }
     for (const auto& d : differences) out << "  DIFF: " << d << '\n';

@@ -1,8 +1,8 @@
 #ifndef GUI_MAINWINDOW_H
 #define GUI_MAINWINDOW_H
 
-// The main window: puts the parts together (PassPanel, EditorPane x3), owns the menu and
-// toolbar, and runs Optimizer::run() when asked. Layout details live in the part classes.
+// The main window: puts the parts together (PassPanel, EditorPane x4), owns the menu bar,
+// toolbar, settings and help windows, and runs Optimizer::run() when asked.
 
 #include <QMainWindow>
 #include <QtGlobal>
@@ -11,6 +11,11 @@
 #include <set>
 #include <string>
 
+#include "AppSettings.h"
+
+class HelpDialog;
+class ReferenceCardDialog;
+class SettingsDialog;
 class QTabWidget;
 class CyclesView;
 namespace EquivalenceChecker { struct Report; }
@@ -33,7 +38,14 @@ private slots:
     void saveOutput();
     void copyOutput();
     void optimize();
+    void evaluate();      // Evaluate button: Kites check of the last Optimize result
+    void clearAll();      // empties input, output, pass log and check result
+    void openReferenceCard();
     void inputEdited();
+    void openSettings(bool registersPage = false);
+    void openHelp();
+    void about();
+    void applySettings(const AppSettings& settings);   // from the panel or the dialog
 
 private:
     void buildLayout();
@@ -41,8 +53,7 @@ private:
     struct CheckOutcome { bool ran = false; bool equivalent = false; QString text, summary; };
     void showCheckResult(const CheckOutcome& outcome);   // back on the GUI thread
     // Runs in a thread. With "after every pass" ticked the passes are run again, checked one by one.
-    void startEquivalenceCheck(const QString& inPath, const QString& outPath,
-                               const std::set<std::string>& passes);
+    void startEquivalenceCheck();
 
     PassPanel*  passes_ = nullptr;   // left column
     EditorPane* input_  = nullptr;   // assembly you edit
@@ -56,7 +67,18 @@ private:
     quint64 editRevision_ = 0;   // changes made to input, even during background checks
     quint64 checkRevision_ = 0;  // input revision whose result the thread will report
 
+    AppSettings     settings_;
+    SettingsDialog* settingsDialog_ = nullptr;   // created on first use
+    HelpDialog*     helpDialog_     = nullptr;
+    ReferenceCardDialog* cardDialog_ = nullptr;   // created on first use
+
     QString currentPath_;
+
+    // What the last successful Optimize produced: Evaluate checks exactly this pair.
+    bool                  haveResult_ = false;
+    QString               lastOriginal_, lastOptimized_;
+    std::set<std::string> lastPasses_;
+    quint64               resultRevision_ = 0;   // editRevision_ when it was produced
 };
 
 #endif

@@ -2,32 +2,34 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
-#include <QFileDialog>
+#include <QFileInfo>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTimer>
 #include <QVBoxLayout>
 
 #include "Optimizer.h"
-#include "../src/EquivalenceChecker.h"
 
 PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     auto* group = new QGroupBox(tr("Passes"));
     auto* groupLayout = new QVBoxLayout(group);
+    groupLayout->setSpacing(3);
 
     const std::vector<Optimizer::PassInfo>& passes = Optimizer::passes();
     for (size_t i = 0; i < passes.size(); ++i) {
         const Optimizer::PassInfo& p = passes[i];
-        auto* box = new QCheckBox(QStringLiteral("%1  (%2)").arg(QString::fromUtf8(p.title), QString::fromUtf8(p.key)));
-        box->setToolTip(QString::fromUtf8(p.description));
+        // "&&": a single & would be taken as a keyboard mnemonic and disappear
+        auto* box = new QCheckBox(QString::fromUtf8(p.title).replace(QLatin1Char('&'), QStringLiteral("&&")));
+        box->setToolTip(QStringLiteral("<b>%1</b> (%2)<br>%3")
+                            .arg(QString::fromUtf8(p.title), QString::fromUtf8(p.key),
+                                 QString::fromUtf8(p.description).toHtmlEscaped()));
         box->setChecked(p.inAll);
         groupLayout->addWidget(box);
-        
 
         boxes_.push_back(box);
         keys_.push_back(QString::fromUtf8(p.key));
@@ -36,9 +38,9 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
         connect(box, &QCheckBox::toggled, this, [this, index](bool on) { passToggled(index, on); });
     }
 
-    //SELECT ALL,NONE BTNS
     auto* allBtn  = new QPushButton(tr("Select all"));
     auto* noneBtn = new QPushButton(tr("Select none"));
+    allBtn->setToolTip(tr("Every pass that 'all' runs (schedx is left out)"));
     connect(allBtn,  &QPushButton::clicked, this, &PassPanel::selectAll);
     connect(noneBtn, &QPushButton::clicked, this, &PassPanel::selectNone);
     auto* buttons = new QHBoxLayout;
@@ -46,65 +48,113 @@ PassPanel::PassPanel(QWidget* parent) : QWidget(parent) {
     buttons->addWidget(noneBtn);
     groupLayout->addLayout(buttons);
 
-    //optimize button,summary,legned
-    runBtn_ = new QPushButton(tr("Optimize  (Ctrl+R)"));
-    runBtn_->setMinimumHeight(36);
+    runBtn_ = new QPushButton(tr("Optimize"));
+    runBtn_->setObjectName(QStringLiteral("primary"));
+    runBtn_->setToolTip(tr("Run the ticked passes (Ctrl+R / F5)"));
+    runBtn_->setMinimumHeight(38);
+    runBtn_->setCursor(Qt::PointingHandCursor);
     connect(runBtn_, &QPushButton::clicked, this, &PassPanel::optimizeRequested);
+
+    auto* clearBtn = new QPushButton(tr("Clear all"));
+    clearBtn->setToolTip(tr("Empty the input, the optimized output, the pass log and the equivalence "
+                            "result (Ctrl+Shift+L)"));
+    clearBtn->setCursor(Qt::PointingHandCursor);
+    connect(clearBtn, &QPushButton::clicked, this, &PassPanel::clearAllRequested);
+
+    auto* cardBtn = new QPushButton(tr("RISC-V reference card"));
+    cardBtn->setToolTip(tr("Open the RISC-V reference card in this program (F2)"));
+    cardBtn->setCursor(Qt::PointingHandCursor);
+    connect(cardBtn, &QPushButton::clicked, this, &PassPanel::referenceCardRequested);
 
     summary_ = new QLabel;
     summary_->setWordWrap(true);
 
-    auto* legend = new QLabel(tr("<span style='color:#d03c3c'>red</span> = removed or changed in the input<br>"
-                                 "<span style='color:#2e9a46'>green</span> = new or changed in the output"));
+    auto* legend = new QLabel(tr("<span style='color:#d03c3c'>&#9632;</span> removed / changed in input&nbsp;&nbsp; "
+                                 "<span style='color:#2e9a46'>&#9632;</span> new / changed in output"));
+    legend->setObjectName(QStringLiteral("hint"));
     legend->setWordWrap(true);
 
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
+    auto* content = new QWidget;
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(8);
     layout->addWidget(group);
     layout->addWidget(buildEvaluateBox());
     layout->addWidget(runBtn_);
+    layout->addWidget(clearBtn);
+    layout->addWidget(cardBtn);
     layout->addWidget(summary_);
     layout->addWidget(legend);
     layout->addStretch(1);
 
-    setMinimumWidth(200);   // can be dragged wider; the splitter in MainWindow sets the start width
+    // scrolls instead of squashing when the window is short
+    auto* scroll = new QScrollArea;
+    scroll->setWidget(content);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->addWidget(scroll);
+
+    setMinimumWidth(240);
 }
 
-
-// "Evaluate" box: equivalence check with Kites + cycle count, and the busy animation.
+// Compact "Equivalence check" box. The full set of options is in Settings.
 QWidget* PassPanel::buildEvaluateBox() {
-    auto* box = new QGroupBox(tr("Evaluate"));
+    auto* box = new QGroupBox(tr("Equivalence check"));
     auto* v = new QVBoxLayout(box);
+    v->setSpacing(5);
 
-    evaluate_ = new QCheckBox(tr("Check equivalence with Kites"));
-    evaluate_->setToolTip(tr("After optimizing, run the original and the optimized program on the Kites "
-                             "simulator (kites-cli) and compare output, data memory and a0/a1."));
-
+    evalBtn_ = new QPushButton(tr("Evaluate"));
+    evalBtn_->setToolTip(tr("Run the original and the optimized program on the Kites simulator and compare "
+                            "output, data memory and the chosen registers. Runs only when pressed, on the "
+                            "result of the last Optimize."));
+    evalBtn_->setCursor(Qt::PointingHandCursor);
+    evalBtn_->setMinimumHeight(30);
+    evalBtn_->setEnabled(false);
+    connect(evalBtn_, &QPushButton::clicked, this, &PassPanel::evaluateRequested);
     eachPass_ = new QCheckBox(tr("... after every pass"));
-    eachPass_->setToolTip(tr("Check the code on Kites after every pass that changes it (slower), and stop at "
-                             "the first pass that breaks equivalence, so you can see which pass is wrong."));
+    eachPass_->setToolTip(tr("Check after every pass that changes the code (slower) and stop at the first "
+                             "pass that breaks equivalence."));
 
-    kitesPath_ = new QLineEdit(QString::fromStdString(
-        EquivalenceChecker::findKites(QCoreApplication::applicationDirPath().toStdString())));
-    kitesPath_->setPlaceholderText(tr("external/kites-cli"));
-    kitesPath_->setText("external/kites-cli");
-    auto* browse = new QPushButton(tr("..."));
-    browse->setFixedWidth(32);
-    connect(browse, &QPushButton::clicked, this, &PassPanel::browseKites);
-    auto* pathRow = new QHBoxLayout;
-    pathRow->addWidget(kitesPath_);
-    pathRow->addWidget(browse);
+    regs_ = new QComboBox;
+    regs_->addItem(tr("Return regs (a0/x10, a1/x11)"));
+    regs_->addItem(tr("All registers (x1-x31)"));
+    regs_->addItem(tr("Custom..."));
+    regs_->setToolTip(tr("Which registers must hold the same value at the end"));
+    regsText_ = new QLabel;
+    regsText_->setObjectName(QStringLiteral("hint"));
+    regsText_->setWordWrap(true);
 
     vm_ = new QComboBox;
     vm_->addItems({"rvss", "rv5-nh-nf", "rv5-h-nf", "rv5-nh-f", "rv5-h-f"});
-    vm_->setToolTip(tr("Kites processor: single cycle (rvss) or 5-stage with/without hazard unit and forwarding.\n"
-                       "On rv5-* Kites does not run print syscalls, so only data memory and a0/a1 are compared;\n"
-                       "on rv5-nh-* the checker adds 2 NOPs after every instruction (no hazard detection)."));
+    vm_->setToolTip(tr("Kites processor: single cycle (rvss) or 5-stage with/without hazard unit (h/nh) "
+                       "and forwarding (f/nf)."));
 
-    // Busy indicator: an endless progress bar plus a spinner in the text.
+    kitesInfo_ = new QLabel;
+    kitesInfo_->setObjectName(QStringLiteral("hint"));
+    kitesInfo_->setWordWrap(true);
+
+    auto* more = new QPushButton(tr("Settings..."));
+    more->setToolTip(tr("kites-cli path, the full register list, time-out (Ctrl+,)"));
+    connect(more, &QPushButton::clicked, this, [this] { emit settingsRequested(false); });
+
+    auto* details = new QWidget;
+    auto* grid = new QGridLayout(details);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setVerticalSpacing(5);
+    grid->addWidget(eachPass_, 0, 0, 1, 2);
+    grid->addWidget(new QLabel(tr("Registers:")), 1, 0);
+    grid->addWidget(regs_, 1, 1);
+    grid->addWidget(regsText_, 2, 0, 1, 2);
+    grid->addWidget(new QLabel(tr("VM:")), 3, 0);
+    grid->addWidget(vm_, 3, 1);
+    grid->setColumnStretch(1, 1);
+
     busyBar_ = new QProgressBar;
     busyBar_->setRange(0, 0);
-    busyBar_->setMaximumHeight(10);
+    busyBar_->setMaximumHeight(6);
     busyBar_->setTextVisible(false);
     busyBar_->hide();
     checkLabel_ = new QLabel;
@@ -113,24 +163,47 @@ QWidget* PassPanel::buildEvaluateBox() {
     spinTimer_->setInterval(120);
     connect(spinTimer_, &QTimer::timeout, this, &PassPanel::animate);
 
-    auto enableKites = [this, browse](bool on) {
-        kitesPath_->setEnabled(on); browse->setEnabled(on);
-        vm_->setEnabled(on); eachPass_->setEnabled(on);
-    };
-    connect(evaluate_, &QCheckBox::toggled, this, enableKites);
-    enableKites(false);
-
-    v->addWidget(evaluate_);
-    v->addWidget(eachPass_);
-    v->addWidget(new QLabel(tr("kites-cli:")));
-    v->addLayout(pathRow);
-    auto* vmRow = new QHBoxLayout;
-    vmRow->addWidget(new QLabel(tr("VM:")));
-    vmRow->addWidget(vm_, 1);
-    v->addLayout(vmRow);
+    v->addWidget(details);
+    v->addWidget(kitesInfo_);
+    v->addWidget(more, 0, Qt::AlignLeft);
+    v->addWidget(evalBtn_);
     v->addWidget(busyBar_);
     v->addWidget(checkLabel_);
+
+    connect(eachPass_, &QCheckBox::toggled, this, &PassPanel::controlsChanged);
+    connect(vm_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PassPanel::controlsChanged);
+    connect(regs_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        controlsChanged();
+        if (index == 2) emit settingsRequested(true);   // let them pick the list
+    });
     return box;
+}
+
+void PassPanel::setSettings(const AppSettings& s) {
+    updating_ = true;
+    settings_ = s;
+    eachPass_->setChecked(s.eachPass);
+    regs_->setCurrentIndex(static_cast<int>(s.registers));
+    const int vmIndex = vm_->findText(s.vm);
+    vm_->setCurrentIndex(vmIndex < 0 ? 0 : vmIndex);
+    regsText_->setText(tr("Compared: %1").arg(s.registersText()));
+
+    const QString kites = s.resolvedKitesPath();
+    if (kites.isEmpty())                      kitesInfo_->setText(tr("<span style='color:#d03c3c'>kites-cli not found</span> - set it in Settings"));
+    else if (!QFileInfo(kites).isFile())           kitesInfo_->setText(tr("<span style='color:#d03c3c'>kites-cli path is wrong</span> - fix it in Settings"));
+    else                                           kitesInfo_->setText(tr("Kites: %1").arg(QFileInfo(kites).fileName()));
+    kitesInfo_->setToolTip(kites);
+    updating_ = false;
+}
+
+void PassPanel::controlsChanged() {
+    if (updating_) return;
+    AppSettings s = settings_;
+    s.eachPass         = eachPass_->isChecked();
+    s.registers        = static_cast<AppSettings::Registers>(regs_->currentIndex());
+    s.vm               = vm_->currentText();
+    setSettings(s);
+    emit settingsEdited(s);
 }
 
 std::set<std::string> PassPanel::chosenPasses() const {
@@ -143,20 +216,17 @@ std::set<std::string> PassPanel::chosenPasses() const {
 
 void PassPanel::setSummary(const QString& richText) { summary_->setText(richText); }
 
-bool    PassPanel::evaluateChecked() const { return evaluate_->isChecked(); }
-bool    PassPanel::eachPassChecked() const { return eachPass_->isChecked(); }
-QString PassPanel::kitesPath() const       { return kitesPath_->text().trimmed(); }
-QString PassPanel::kitesVm() const         { return vm_->currentText(); }
-
-void PassPanel::browseKites() {
-    const QString path = QFileDialog::getOpenFileName(
-        this, tr("Select Kites CLI executable"), kitesPath_->text().trimmed(),
-        tr("Executable files (*)"));
-    if (!path.isEmpty()) kitesPath_->setText(path);
+void PassPanel::setEvaluateEnabled(bool on) {
+    evalReady_ = on;
+    evalBtn_->setEnabled(evalReady_ && !busy_);
 }
 
 void PassPanel::setChecking(bool busy) {
+    busy_ = busy;
+    evalBtn_->setEnabled(evalReady_ && !busy_);
+    evalBtn_->setText(busy ? tr("Evaluating...") : tr("Evaluate"));
     runBtn_->setEnabled(!busy);
+    runBtn_->setText(busy ? tr("Checking...") : tr("Optimize"));
     busyBar_->setVisible(busy);
     if (busy) { spinFrame_ = 0; animate(); spinTimer_->start(); }
     else      { spinTimer_->stop(); }
@@ -168,8 +238,8 @@ void PassPanel::setCheckResult(const QString& richText) { checkLabel_->setText(r
 void PassPanel::animate() {
     static const char* frames[] = {"|", "/", "-", "\\"};
     const QString dots = QString(".").repeated(spinFrame_ % 4);
-    checkLabel_->setText(tr(eachPass_->isChecked() ? "<b>%1</b> Checking every pass on Kites%2"
-                                                   : "<b>%1</b> Checking equivalence on Kites%2")
+    checkLabel_->setText(tr(settings_.eachPass ? "<b>%1</b> Checking every pass on Kites%2"
+                                               : "<b>%1</b> Checking equivalence on Kites%2")
                              .arg(QString::fromLatin1(frames[spinFrame_ % 4]), dots));
     spinFrame_++;
 }
@@ -183,7 +253,7 @@ void PassPanel::selectNone() {
     for (QCheckBox* box : boxes_) box->setChecked(false);
 }
 
-//kepp only one of shed,shedx
+// keep only one of sched, schedx
 void PassPanel::passToggled(int index, bool checked) {
     if (!checked) return;
     const QString key = keys_[static_cast<size_t>(index)];
