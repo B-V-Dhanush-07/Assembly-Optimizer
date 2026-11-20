@@ -346,9 +346,7 @@ bool Peephole_Optimization::isRedundantReload(const Insts& ins, std::size_t i, s
     const std::string sm = st->getMnemonic();
     const std::string lm = ld->getMnemonic();
 
-    const bool matching = (sm == "sw" && lm == "lw") ||
-                          (sm == "sd" && lm == "ld") ||
-                          (sm == "fsw" && lm == "flw") ||
+    const bool matching = (sm == "sd" && lm == "ld") ||
                           (sm == "fsd" && lm == "fld");
     if (!matching) {
         return false;
