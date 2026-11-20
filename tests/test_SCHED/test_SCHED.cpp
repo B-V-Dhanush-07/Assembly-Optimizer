@@ -19,11 +19,17 @@
 #include "../../src/AssemblyLines/Instruction.h"
 #include "../../src/AssemblyLines/Label.h"
 
+// The same assembly file is scheduled for two pipeline models:
+//   with forwarding    (ALU result usable by the next instruction, 1 load-use stall)
+//   without forwarding (a consumer waits for the producer's write-back)
 // Expected results are written in the assembly file itself:
-//   # EXPECT_REORDER <label>   the pass must change the order of this block
-//   # EXPECT_SAME <label>      the pass must leave this block alone
-//   # [HOISTX:<label>]         (crossBranch run) the instruction moves above the branch
-//                              into block <label>; untagged instructions stay in their block
+//   # EXPECT_REORDER <label>         the block is reordered in BOTH models
+//   # EXPECT_REORDER_NOFWD <label>   reordered only WITHOUT forwarding (unchanged with it)
+//   # EXPECT_SAME <label>            the block is left alone in both models
+//   # [HOISTX:<label>]               (crossBranch run) the instruction moves above the branch
+//                                    into block <label>, in both models
+//   # [HOISTX_NOFWD:<label>]         the same, but only without forwarding
+//                                    (untagged instructions stay in their block)
 // The program is executable: it is run before and after the pass with a small
 // RISC-V interpreter (inputs a3 = 0 and a3 = 1) and the results must be identical.
 
@@ -55,9 +61,11 @@ static std::string blockName(const BasicBlock* block) {
 // ---------------------------------------------------------------------------
 // Tags
 // ---------------------------------------------------------------------------
+enum Expect { Same = 0, ReorderBoth = 1, ReorderNoFwdOnly = 2 };
+
 struct Tags {
-    std::map<std::string, bool> reorder;      // block label -> must change (true) / must stay (false)
-    std::map<int, std::string> hoistx;        // source line -> block it moves into
+    std::map<std::string, Expect> reorder;                   // block label -> expectation
+    std::map<int, std::pair<std::string, bool>> hoistx;      // source line -> block it moves into, only without forwarding?
 };
 
 static Tags loadTags(const std::string& path) {
@@ -68,12 +76,20 @@ static Tags loadTags(const std::string& path) {
     while (std::getline(in, line)) {
         ++n;
         const std::string s = trim(line);
-        if (s.rfind("# EXPECT_REORDER ", 0) == 0) t.reorder[trim(s.substr(17))] = true;
-        else if (s.rfind("# EXPECT_SAME ", 0) == 0) t.reorder[trim(s.substr(14))] = false;
-        const size_t k = line.find("[HOISTX:");
-        if (k != std::string::npos && s[0] != '#') {
+        if (s.rfind("# EXPECT_REORDER_NOFWD ", 0) == 0) t.reorder[trim(s.substr(23))] = ReorderNoFwdOnly;
+        else if (s.rfind("# EXPECT_REORDER ", 0) == 0) t.reorder[trim(s.substr(17))] = ReorderBoth;
+        else if (s.rfind("# EXPECT_SAME ", 0) == 0) t.reorder[trim(s.substr(14))] = Same;
+        if (s.empty() || s[0] == '#') continue;
+        size_t k = line.find("[HOISTX_NOFWD:");
+        if (k != std::string::npos) {
             const size_t e = line.find(']', k);
-            t.hoistx[n] = line.substr(k + 8, e - k - 8);
+            t.hoistx[n] = {line.substr(k + 14, e - k - 14), true};
+            continue;
+        }
+        k = line.find("[HOISTX:");
+        if (k != std::string::npos) {
+            const size_t e = line.find(']', k);
+            t.hoistx[n] = {line.substr(k + 8, e - k - 8), false};
         }
     }
     return t;
@@ -300,7 +316,8 @@ struct Info {
     int latency = 1;
 };
 
-static Info analyse(const std::string& t) {
+// Result latency of each instruction kind: the same table the pipeline model of the pass uses.
+static Info analyse(const std::string& t, bool fw) {
     Info f;
     const size_t sp = t.find_first_of(" \t");
     const std::string m = sp == std::string::npos ? t : t.substr(0, sp);
@@ -327,7 +344,7 @@ static Info analyse(const std::string& t) {
     } else if (m == "lw" || m == "lh" || m == "lb" || m == "lhu" || m == "lbu") {
         f.load = true;
         f.width = m == "lw" ? 4 : ((m == "lh" || m == "lhu") ? 2 : 1);
-        f.latency = 2;
+        f.latency = fw ? 2 : 3;
         if (o.size() == 2) {
             if (reg(o[0]) > 0) f.defs.push_back(reg(o[0]));
             addr(o[1]);
@@ -348,8 +365,9 @@ static Info analyse(const std::string& t) {
         if (!o.empty() && reg(o[0]) > 0) f.defs.push_back(reg(o[0]));
         for (size_t k = 1; k < o.size(); ++k)
             if (reg(o[k]) > 0) f.uses.push_back(reg(o[k]));
-        if (m == "mul" || m == "mulh" || m == "mulhu" || m == "mulhsu") f.latency = 3;
-        if (m == "div" || m == "divu" || m == "rem" || m == "remu") f.latency = 20;
+        f.latency = fw ? 1 : 3;                                  // ALU
+        if (m == "mul" || m == "mulh" || m == "mulhu" || m == "mulhsu") f.latency = fw ? 3 : 5;
+        if (m == "div" || m == "divu" || m == "rem" || m == "remu") f.latency = fw ? 20 : 22;
     }
     return f;
 }
@@ -357,16 +375,23 @@ static Info analyse(const std::string& t) {
 static bool contains(const std::vector<int>& v, int x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 
 // In-order single-issue cycles: an instruction issues one cycle after the previous
-// one, but not before the results it reads are ready.
-static int cycles(const std::vector<Instruction*>& order) {
-    int ready[32] = {0};
+// one, but not before the results it reads are ready (and a second write to the
+// same register may not complete before the first one).
+static int cycles(const std::vector<Instruction*>& order, bool fw) {
+    std::vector<Info> inf;
+    for (Instruction* i : order) inf.push_back(analyse(text(i), fw));
+    std::vector<int> issue(order.size(), 0);
     int last = -1;
-    for (Instruction* i : order) {
-        const Info f = analyse(text(i));
-        int issue = last + 1;
-        for (int r : f.uses) issue = std::max(issue, ready[r]);
-        for (int r : f.defs) ready[r] = issue + f.latency;
-        last = issue;
+    for (size_t j = 0; j < order.size(); ++j) {
+        int t = last + 1;
+        for (size_t i = 0; i < j; ++i) {
+            for (int d : inf[i].defs) {
+                if (contains(inf[j].uses, d)) t = std::max(t, issue[i] + inf[i].latency);                       // RAW
+                if (contains(inf[j].defs, d)) t = std::max(t, issue[i] + std::max(1, inf[i].latency - inf[j].latency + 1));   // WAW
+            }
+        }
+        issue[j] = t;
+        last = t;
     }
     return last + 1;
 }
@@ -406,7 +431,7 @@ struct Run {
     Exec before[2], after[2];
 };
 
-static Run runPass(const std::string& path, bool crossBranch, bool writeBack) {
+static Run runPass(const std::string& path, bool fw, bool crossBranch, bool writeBack) {
     Run run;
     Parser parser;
     parser.parse(path);
@@ -431,6 +456,7 @@ static Run runPass(const std::string& path, bool crossBranch, bool writeBack) {
     }
 
     Instruction_Scheduling::Options options;
+    options.forwarding = fw;
     options.crossBranch = crossBranch;
     options.verbose = true;
 
@@ -462,7 +488,7 @@ static Run runPass(const std::string& path, bool crossBranch, bool writeBack) {
     {
         std::istringstream in(run.log);
         for (std::string line; std::getline(in, line);) {
-            if (line.rfind("[Scheduling] block", 0) != 0) continue;
+            if (line.rfind("[Scheduling", 0) != 0 || line.find("] block") == std::string::npos) continue;
             const size_t a = line.find('('), b = line.find(')'), c = line.find(':', b);
             if (a == std::string::npos || b == std::string::npos || c == std::string::npos) continue;
             BlockLog bl;
@@ -492,13 +518,13 @@ static Run runPass(const std::string& path, bool crossBranch, bool writeBack) {
                 run.issues.insert(name + ": the block lost or gained instructions");
                 continue;
             }
-            if (!aft.empty() && !bef.empty() && analyse(textOf[bef.back()]).terminator && aft.back() != bef.back())
+            if (!aft.empty() && !bef.empty() && analyse(textOf[bef.back()], fw).terminator && aft.back() != bef.back())
                 run.issues.insert(name + ": the terminator is no longer last");
             if (!aft.empty() && b->getLeader() != aft.front())
                 run.issues.insert(name + ": the leader is not the first instruction");
 
             std::vector<Info> inf;
-            for (Instruction* i : bef) inf.push_back(analyse(textOf[i]));
+            for (Instruction* i : bef) inf.push_back(analyse(textOf[i], fw));
             std::map<Instruction*, size_t> pos;
             for (size_t k = 0; k < aft.size(); ++k) pos[aft[k]] = k;
             for (size_t i = 0; i < bef.size(); ++i)
@@ -510,8 +536,8 @@ static Run runPass(const std::string& path, bool crossBranch, bool writeBack) {
 
         if (bef != aft && !crossBranch) {
             BlockLog bl;
-            bl.before = cycles(bef);
-            bl.after = cycles(aft);
+            bl.before = cycles(bef, fw);
+            bl.after = cycles(aft, fw);
             run.changed[name] = bl;
             const BlockLog lg = logged.count(name) ? logged[name] : BlockLog();
             if (!logged.count(name)) run.issues.insert(name + ": changed but the pass did not report it");
@@ -568,6 +594,76 @@ static Run runPass(const std::string& path, bool crossBranch, bool writeBack) {
     return run;
 }
 
+static void report(const std::string& title, const Run& a, const Run& b) {
+    std::cout << "\n--- " << title << " ---\n";
+    std::cout << "Reordered blocks: " << a.reordered << "   modelled cycles saved: " << a.saved
+              << "   hoisted above a branch (crossBranch): " << b.hoisted << '\n';
+    for (const auto& kv : a.changed)
+        std::cout << "  " << kv.first << ": " << kv.second.before << " -> " << kv.second.after << " cycles\n";
+    if (a.changed.empty()) std::cout << "  -\n";
+    if (!b.crossed.empty()) {
+        std::cout << "Hoisted above a branch:\n";
+        for (const auto& kv : b.crossed)
+            std::cout << "  line " << kv.first << "   " << kv.second.first << " -> " << kv.second.second << '\n';
+    }
+    std::cout << "Instructions executed (a3=0): " << a.before[0].steps << " -> " << a.after[0].steps
+              << "   (a3=1): " << a.before[1].steps << " -> " << a.after[1].steps << '\n';
+}
+
+// All checks for one pipeline model.
+static void verify(const std::string& model, const Tags& tags, const Run& a, const Run& b, bool fw, bool usingDefault) {
+    const std::string tag = "[" + model + "] ";
+
+    // 1. Block expectations
+    for (const auto& kv : tags.reorder) {
+        const bool changed = a.changed.count(kv.first) == 1;
+        const bool shouldChange = kv.second == ReorderBoth || (kv.second == ReorderNoFwdOnly && !fw);
+        if (usingDefault)
+            check(changed == shouldChange, tag + "block " + kv.first + (shouldChange ? " should be reordered but was not" : " must stay as it is but was reordered"));
+    }
+    check(a.reordered == static_cast<int>(a.changed.size()),
+          tag + "getReorderedBlocks() = " + std::to_string(a.reordered) + " but " + std::to_string(a.changed.size()) + " blocks changed");
+    int expectedSaved = 0;
+    for (const auto& kv : a.changed) expectedSaved += kv.second.before - kv.second.after;
+    check(a.saved == expectedSaved, tag + "getCyclesSaved() = " + std::to_string(a.saved) + ", the blocks add up to " + std::to_string(expectedSaved));
+    check(a.hoisted == 0, tag + "crossBranch is off but " + std::to_string(a.hoisted) + " instructions were hoisted");
+
+    // 2. Every block is still correct, a second run changes nothing, the written file is complete
+    for (const std::string& s : a.issues) check(false, tag + s);
+    for (const std::string& s : b.issues) check(false, tag + "crossBranch: " + s);
+    check(a.secondReordered == 0 && a.secondHoisted == 0, tag + "a second run still changed something");
+    check(b.secondReordered == 0 && b.secondHoisted == 0, tag + "crossBranch: a second run still changed something");
+    check(a.written == a.instructions, tag + "the written file has " + std::to_string(a.written) + " instructions, expected " + std::to_string(a.instructions));
+
+    // 3. Cross-branch hoists
+    std::set<int> expected;
+    for (const auto& kv : tags.hoistx) {
+        const bool shouldHoist = !kv.second.second || !fw;
+        if (!shouldHoist) continue;
+        expected.insert(kv.first);
+        auto it = b.crossed.find(kv.first);
+        check(it != b.crossed.end(), tag + "line " + std::to_string(kv.first) + " should be hoisted into " + kv.second.first + " but stayed");
+        if (it != b.crossed.end()) {
+            check(it->second.second == kv.second.first, tag + "line " + std::to_string(kv.first) + " went to " + it->second.second + ", expected " + kv.second.first);
+            check(b.crossedAboveBranch.at(kv.first), tag + "line " + std::to_string(kv.first) + " was placed after the branch");
+        }
+    }
+    for (const auto& kv : b.crossed)
+        check(expected.count(kv.first) == 1, tag + "line " + std::to_string(kv.first) + " moved from " + kv.second.first + " to " + kv.second.second + " but must stay");
+    check(b.hoisted == static_cast<int>(b.crossed.size()), tag + "getHoistedCount() = " + std::to_string(b.hoisted) + " but " + std::to_string(b.crossed.size()) + " instructions moved");
+
+    // 4. Behaviour: identical results
+    for (int k = 0; k < 2; ++k) {
+        std::string why;
+        const bool okA = sameResult(a.before[k], a.after[k], why);
+        check(okA, tag + "a3=" + std::to_string(k) + ": the scheduled program computes something else (" + why + ")");
+        why.clear();
+        const bool okB = sameResult(b.before[k], b.after[k], why);
+        check(okB, tag + "crossBranch, a3=" + std::to_string(k) + ": the scheduled program computes something else (" + why + ")");
+        check(a.after[k].steps == a.before[k].steps, tag + "a3=" + std::to_string(k) + ": the number of executed instructions changed");
+    }
+}
+
 int main(int argc, char* argv[]) {
     const std::string defaultPath = "tests/test_SCHED/Assembly_SCHED.s";
     const bool usingDefault = (argc <= 1);
@@ -577,87 +673,29 @@ int main(int argc, char* argv[]) {
         std::cout << "Input assembly: " << filePath << '\n';
 
         const Tags tags = loadTags(filePath);
-        const Run a = runPass(filePath, false, true);    // default options
-        const Run b = runPass(filePath, true, false);    // crossBranch = true
+        const Run fa = runPass(filePath, true, false, true);     // with forwarding
+        const Run fb = runPass(filePath, true, true, false);     //   + crossBranch
+        const Run na = runPass(filePath, false, false, true);    // without forwarding
+        const Run nb = runPass(filePath, false, true, false);    //   + crossBranch
 
         std::cout << "\n========== INSTRUCTION SCHEDULING TEST ==========\n";
-        std::cout << "Basic blocks: " << a.blocks << "   reordered: " << a.reordered << "   modelled cycles saved: " << a.saved << '\n';
+        std::cout << "Basic blocks: " << fa.blocks << "   instructions: " << fa.instructions << " (unchanged by scheduling)\n";
+        report("with forwarding", fa, fb);
+        report("without forwarding", na, nb);
 
-        std::cout << "\nReordered blocks:\n";
-        for (const auto& kv : a.changed)
-            std::cout << "  " << kv.first << ": " << kv.second.before << " -> " << kv.second.after << " cycles\n";
-        if (a.changed.empty()) std::cout << "  -\n";
+        // Blocks that behave differently in the two models
+        std::cout << "\nOnly without forwarding:";
+        bool any = false;
+        for (const auto& kv : na.changed)
+            if (!fa.changed.count(kv.first)) { std::cout << ' ' << kv.first; any = true; }
+        std::cout << (any ? "" : " -") << '\n';
 
-        std::cout << "\nMoved instructions:\n";
-        for (const std::string& m : a.moves) {
-            std::stringstream ss(m);
-            std::string blk, ins, from, to;
-            std::getline(ss, blk, '|');
-            std::getline(ss, ins, '|');
-            std::getline(ss, from, '|');
-            std::getline(ss, to, '|');
-            std::cout << "  " << ins << "   (" << blk << ": slot " << from << " -> " << to << ")\n";
-        }
-        if (a.moves.empty()) std::cout << "  -\n";
-
-        std::cout << "\nHoisted above a branch (crossBranch):\n";
-        for (const auto& kv : b.crossed)
-            std::cout << "  line " << kv.first << "   " << kv.second.first << " -> " << kv.second.second << '\n';
-        if (b.crossed.empty()) std::cout << "  -\n";
-
-        std::cout << "\nInstructions: " << a.instructions << " (unchanged), in the written file: " << a.written << '\n';
-        std::cout << "Instructions executed (a3=0): " << a.before[0].steps << " -> " << a.after[0].steps
-                  << "   (a3=1): " << a.before[1].steps << " -> " << a.after[1].steps << '\n';
-
-        // 1. Block expectations
-        std::map<std::string, bool> changedBlock;
-        for (const auto& kv : a.changed) changedBlock[kv.first] = true;
-        for (const auto& kv : tags.reorder) {
-            const bool changed = changedBlock.count(kv.first) == 1;
-            check(changed == kv.second, "block " + kv.first + (kv.second ? " should be reordered but was not" : " must stay as it is but was reordered"));
-        }
-        check(a.reordered == static_cast<int>(a.changed.size()),
-              "getReorderedBlocks() = " + std::to_string(a.reordered) + " but " + std::to_string(a.changed.size()) + " blocks changed");
-        int expectedSaved = 0;
-        for (const auto& kv : a.changed) expectedSaved += kv.second.before - kv.second.after;
-        check(a.saved == expectedSaved, "getCyclesSaved() = " + std::to_string(a.saved) + ", the blocks add up to " + std::to_string(expectedSaved));
-        check(a.hoisted == 0, "crossBranch is off but " + std::to_string(a.hoisted) + " instructions were hoisted");
-
-        // 2. Correctness of every block, idempotence, structure
-        for (const std::string& s : a.issues) check(false, s);
-        for (const std::string& s : b.issues) check(false, "crossBranch: " + s);
-        check(a.secondReordered == 0 && a.secondHoisted == 0, "a second run still changed something");
-        check(b.secondReordered == 0 && b.secondHoisted == 0, "crossBranch: a second run still changed something");
-        check(a.written == a.instructions, "the written file has " + std::to_string(a.written) + " instructions, expected " + std::to_string(a.instructions));
-
-        // 3. Cross-branch hoists
-        std::set<int> expected;
-        for (const auto& kv : tags.hoistx) {
-            expected.insert(kv.first);
-            auto it = b.crossed.find(kv.first);
-            check(it != b.crossed.end(), "line " + std::to_string(kv.first) + " should be hoisted into " + kv.second + " but stayed");
-            if (it != b.crossed.end()) {
-                check(it->second.second == kv.second, "line " + std::to_string(kv.first) + " went to " + it->second.second + ", expected " + kv.second);
-                check(b.crossedAboveBranch.at(kv.first), "line " + std::to_string(kv.first) + " was placed after the branch");
-            }
-        }
-        for (const auto& kv : b.crossed)
-            check(expected.count(kv.first) == 1, "line " + std::to_string(kv.first) + " moved from " + kv.second.first + " to " + kv.second.second + " but must stay (unsafe to hoist)");
-        check(b.hoisted == static_cast<int>(b.crossed.size()), "getHoistedCount() = " + std::to_string(b.hoisted) + " but " + std::to_string(b.crossed.size()) + " instructions moved");
-
-        // 4. Behaviour: identical results
-        for (int k = 0; k < 2; ++k) {
-            std::string why;
-            const bool okA = sameResult(a.before[k], a.after[k], why);
-            check(okA, "a3=" + std::to_string(k) + ": the scheduled program computes something else (" + why + ")");
-            why.clear();
-            const bool okB = sameResult(b.before[k], b.after[k], why);
-            check(okB, "crossBranch, a3=" + std::to_string(k) + ": the scheduled program computes something else (" + why + ")");
-            check(a.after[k].steps == a.before[k].steps, "a3=" + std::to_string(k) + ": the number of executed instructions changed");
-        }
+        verify("with forwarding", tags, fa, fb, true, usingDefault);
+        verify("without forwarding", tags, na, nb, false, usingDefault);
+        check(fa.instructions == na.instructions, "the two models see a different program");
 
         if (usingDefault)
-            std::cout << "Expected reorder list checked for the default input (" << tags.reorder.size() << " blocks, "
+            std::cout << "Expected reorder list checked for both models (" << tags.reorder.size() << " blocks, "
                       << tags.hoistx.size() << " cross-branch hoists).\n";
 
         std::cout << '\n';

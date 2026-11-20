@@ -5,14 +5,19 @@
 # pass with a small RISC-V interpreter (inputs a3 = 0 and a3 = 1) and the
 # results must be identical. It starts at "main" and stops at the exit ecall.
 #
+# The SAME file is scheduled twice: for a pipeline WITH forwarding and for one
+# WITHOUT forwarding (a consumer waits for the producer's write-back).
+#
 # Block expectations (default options), written in front of the block:
-#   # EXPECT_REORDER <label>   the pass must change the order of this block
-#   # EXPECT_SAME <label>      the pass must leave this block alone
-#   (no line)                  any order is fine, but it must stay correct
+#   # EXPECT_REORDER <label>         reordered in BOTH models
+#   # EXPECT_REORDER_NOFWD <label>   reordered only WITHOUT forwarding
+#   # EXPECT_SAME <label>            left alone in both models
+#   (no line)                        any order is fine, but it must stay correct
 #
 # Tags on instruction lines (run with crossBranch = true):
-#   # [HOISTX:<label>]  moves above the branch, into block <label>
-#   (no tag)            stays in its block
+#   # [HOISTX:<label>]         moves above the branch into block <label> (both models)
+#   # [HOISTX_NOFWD:<label>]   the same, but only WITHOUT forwarding
+#   (no tag)                   stays in its block
 #
 # Registers: a0 = data pointer (2048), a1 = 7, a2 = 3 and t6 = 5 are never
 # written after main. Input a3 is stored at 16, 20, 24 and 28 (a0 + offset).
@@ -146,6 +151,21 @@ s09_directive:
 # S10: a one-instruction block --------------------------------------
 # EXPECT_SAME s10_single
 s10_single:
+    j    s11_alu_chain
+
+# S11: dependent ALU instructions. With forwarding the very next instruction
+#      can use an ALU result, so there is no stall and nothing to gain. Without
+#      forwarding every dependent pair stalls, and the independent additions
+#      are moved in between ----------------------------------------------
+# EXPECT_REORDER_NOFWD s11_alu_chain
+s11_alu_chain:
+    add  t0, a1, a2
+    add  t1, t0, a1
+    addi t2, a2, 1
+    addi t3, a2, 2
+    add  t4, t2, t3
+    add  t5, t1, t4
+    sw   t5, 44(a0)
     j    x01_parent
 
 # ---------------------------------------------------------------------
@@ -153,7 +173,7 @@ s10_single:
 # ---------------------------------------------------------------------
 
 # X1: addi t3 fits into the idle load-use slot before the branch and t3
-#     is dead on the other path. The add that uses it must stay ---------
+#     is dead on the other path. The add that uses it must stay (both models) ---
 x01_parent:
     lw   t0, 20(a0)
     beq  t0, zero, x01_other
@@ -197,9 +217,26 @@ x04_parent:
 x04_then:
     lw   t5, 0(a0)
     sw   t5, 124(a0)
-    j    lend
+    j    x05_parent
 x04_other:
     sw   a1, 128(a0)
+    j    x05_parent
+
+# X5: two independent additions. A load takes 2 cycles with forwarding (one
+#     idle slot before the branch) and 3 without (two idle slots): the first
+#     addi fits in both, the second only without forwarding. The add that
+#     uses both never fits --------------------------------------------------
+x05_parent:
+    lw   t0, 20(a0)
+    beq  t0, zero, x05_other
+x05_then:
+    addi t1, a1, 1              # [HOISTX:x05_parent] fits the idle slot in both models
+    addi t2, a2, 2              # [HOISTX_NOFWD:x05_parent] needs the second idle slot
+    add  t3, t1, t2
+    sw   t3, 132(a0)
+    j    lend
+x05_other:
+    sw   a1, 136(a0)
     j    lend
 
 lend:

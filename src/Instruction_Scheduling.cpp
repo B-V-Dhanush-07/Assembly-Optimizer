@@ -171,7 +171,7 @@ namespace {
 
     int latencyOf(Instruction* in, const Info& info, const Latencies& L) {
         if (info.mem == Mem::Load) {
-            return in->getMnemonic()[0] == 'f' ? L.fpLoad : L.load;
+            return L.load;
         }
         if (info.mem == Mem::Store) {
             return L.store;
@@ -182,16 +182,7 @@ namespace {
         if (startsWith(m, "mul")) return L.mul;
         if (startsWith(m, "div") || startsWith(m, "rem")) return L.div;
 
-        if (m[0] == 'f' && !startsWith(m, "fence")) {
-            if (startsWith(m, "fdiv"))  return L.fpDiv;
-            if (startsWith(m, "fsqrt")) return L.fpSqrt;
-            if (startsWith(m, "fmul"))  return L.fpMul;
-            if (startsWith(m, "fadd") || startsWith(m, "fsub")) return L.fpAdd;
-            if (startsWith(m, "fmadd") || startsWith(m, "fmsub") ||
-                startsWith(m, "fnmadd") || startsWith(m, "fnmsub")) return L.fpFma;
-            if (startsWith(m, "fcvt")) return L.fpConvert;
-            return L.fpMisc;
-        }
+        // Floating-point instructions are deliberately not modelled: they use the ALU latency.
         return L.alu;
     }
 
@@ -444,7 +435,7 @@ void Instruction_Scheduling::scheduleBlock(BasicBlock* block) {
             cyclesAfter  += static_cast<int>(region.size());
         }
         else {
-            const Dag dag = buildDag(region, options.latencies);
+            const Dag dag = buildDag(region, options.activeLatencies());
             const int before = simulate(dag, identityOrder(dag.n));
             const std::vector<int> order = listSchedule(dag);
             const int after = simulate(dag, order);
@@ -471,7 +462,7 @@ void Instruction_Scheduling::scheduleBlock(BasicBlock* block) {
     cyclesSaved += cyclesBefore - cyclesAfter;
 
     if (options.verbose) {
-        std::cout << "[Scheduling] " << describeBlock(block) << ": " << cyclesBefore << " -> " << cyclesAfter << " cycles\n";
+        std::cout << "[Scheduling" << (options.forwarding ? "" : ", no forwarding") << "] " << describeBlock(block) << ": " << cyclesBefore << " -> " << cyclesAfter << " cycles\n";
         for (std::size_t k = 0; k < result.size(); ++k) {
             if (result[k] != original[k]) {
                 std::cout << "    slot " << k << ": line " << original[k]->getLineNumber() << " \""
@@ -495,7 +486,7 @@ bool Instruction_Scheduling::hoistFromChild(BasicBlock* parent, BasicBlock* chil
     std::set<std::string> branchReads;
     for (const std::string& r : branch->getNormalizedSources(true)) branchReads.insert(r);
 
-    const int baseline = bestCycles(parentInstructions, options.latencies);
+    const int baseline = bestCycles(parentInstructions, options.activeLatencies());
     const auto& liveOnOtherPath = liveness.getIN(other);
 
     std::set<std::string> keptReads, keptWrites;      // instructions that stay in the child
@@ -528,7 +519,7 @@ bool Instruction_Scheduling::hoistFromChild(BasicBlock* parent, BasicBlock* chil
             trial.push_back(in);
             trial.push_back(branch);
 
-            if (bestCycles(trial, options.latencies) <= baseline) {   // fits into an idle slot
+            if (bestCycles(trial, options.activeLatencies()) <= baseline) {   // fits into an idle slot
                 hoisted.push_back(in);
                 continue;
             }

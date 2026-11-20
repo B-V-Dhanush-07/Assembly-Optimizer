@@ -14,7 +14,13 @@
      1. builds a dependence DAG: true (RAW), anti (WAR) and output (WAW) dependences on
         registers, plus ordering edges between memory operations that may alias;
      2. weights every edge with a latency taken from a simple in-order pipeline model
-        (Hennessy & Patterson: a load-use stall, multi-cycle mul/div/FP units);
+        (Hennessy & Patterson). Two models are available, chosen with Options::forwarding:
+          - WITH forwarding:    an ALU result is usable by the next instruction, a load has a
+                                one-cycle load-use stall, mul/div are multi-cycle;
+          - WITHOUT forwarding: a consumer has to wait until the producer has written the
+                                register file back (see Latencies::withoutForwarding);
+        Floating-point instructions are not modelled: they are scheduled like plain ALU
+        instructions (flw/fld/fsw/fsd are still treated as memory operations);
      3. runs greedy list scheduling, choosing among the ready instructions the one with
         the longest latency-weighted path to the end of the block (critical path);
      4. keeps the new order only if the modelled cycle count really drops.
@@ -32,28 +38,47 @@
    fits into an otherwise idle pipeline slot, so the other path never gets slower. */
 class Instruction_Scheduling {
 public:
-    // Result latency in cycles (an ALU result is usable by the next instruction: 1).
+    // Result latency in cycles = how many cycles after the producer issues the consumer
+    // may issue (1 = the very next instruction).
     struct Latencies {
-        int alu      = 1;
-        int load     = 2;    // load-use: one stall cycle when the very next instruction uses it
-        int store    = 1;
-        int mul      = 3;
-        int div      = 20;
-        int fpLoad   = 2;
-        int fpAdd    = 4;    // fadd / fsub
-        int fpMul    = 4;
-        int fpFma    = 5;
-        int fpDiv    = 16;
-        int fpSqrt   = 20;
-        int fpConvert = 3;
-        int fpMisc   = 2;    // fmv, fsgnj, fmin/fmax, compares, fclass
+        // ---- default values: pipeline WITH forwarding (bypassing)
+        int alu   = 1;    // ALU result is usable by the next instruction
+        int load  = 2;    // load-use: one stall cycle when the very next instruction uses it
+        int store = 1;
+        int mul   = 3;
+        int div   = 20;
+
+        // Pipeline WITHOUT forwarding (IF ID EX MEM WB). A consumer cannot read the value
+        // before the producer's WB stage has written it into the register file.
+        //   regFileDelay = 2: register file writes in the first half of the cycle and reads
+        //                     in the second half, so the consumer's ID may share the producer's
+        //                     WB cycle -> 2 stall cycles between dependent ALU instructions.
+        //   regFileDelay = 3: no such split-cycle register file -> 3 stall cycles.
+        // Every register-producing instruction pays the same extra delay, so a load is no
+        // slower than an ALU instruction any more (both write back in WB). Stores write no
+        // register and keep their latency.
+        static Latencies withoutForwarding(int regFileDelay = 2) {
+            Latencies l;                       // start from the forwarding values
+            l.alu   = 1 + regFileDelay;        // 3
+            l.load  = 1 + regFileDelay;        // 3
+            l.mul   = l.mul + regFileDelay;    // 5
+            l.div   = l.div + regFileDelay;    // 22
+            return l;
+        }
     };
 
     struct Options {
-        Latencies latencies;
+        bool forwarding = true;                                   // true: bypassing exists, false: no forwarding
+        Latencies latencies;                                      // used when forwarding == true
+        Latencies noForwardingLatencies = Latencies::withoutForwarding();   // used when forwarding == false
         bool crossBranch = false;       // the EBB extension
         bool verbose = true;            // print what was changed
         int  maxBlockSize = 2000;       // larger regions are left alone (the DAG is O(n^2))
+
+        // The latency table that matches the selected pipeline model.
+        const Latencies& activeLatencies() const {
+            return forwarding ? latencies : noForwardingLatencies;
+        }
     };
 
 private:

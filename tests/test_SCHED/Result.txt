@@ -1,9 +1,10 @@
 Input assembly: tests/test_SCHED/Assembly_SCHED.s
 
 ========== INSTRUCTION SCHEDULING TEST ==========
-Basic blocks: 26   reordered: 7   modelled cycles saved: 15
+Basic blocks: 30   instructions: 130 (unchanged by scheduling)
 
-Reordered blocks:
+--- with forwarding ---
+Reordered blocks: 7   modelled cycles saved: 15   hoisted above a branch (crossBranch): 2
   s01_loaduse: 9 -> 7 cycles
   s02_mul: 10 -> 8 cycles
   s04_memory: 10 -> 8 cycles
@@ -11,36 +12,27 @@ Reordered blocks:
   s06_barrier: 12 -> 10 cycles
   s07_branch: 5 -> 4 cycles
   s08_div: 29 -> 24 cycles
+Hoisted above a branch:
+  line 181   x01_then -> x01_parent
+  line 233   x05_then -> x05_parent
+Instructions executed (a3=0): 112 -> 112   (a3=1): 118 -> 118
 
-Moved instructions:
-  lw   t2, 4(a0)   (s01_loaduse: slot 3 -> 2)
-  add  t1, t0, t0   (s01_loaduse: slot 2 -> 3)
-  addi t2, a2, 1   (s02_mul: slot 3 -> 2)
-  addi t3, a2, 2   (s02_mul: slot 4 -> 3)
-  add  t1, t0, a1   (s02_mul: slot 2 -> 4)
-  lw   t2, 4(a0)   (s04_memory: slot 4 -> 3)
-  add  t1, t0, t0   (s04_memory: slot 3 -> 4)
-  sw   t1, 56(a0)   (s05_war: slot 5 -> 4)
-  add  t2, t0, t0   (s05_war: slot 4 -> 5)
-  lw   t0, 0(a0)   (s06_barrier: slot 2 -> 1)
-  addi t3, a0, 64   (s06_barrier: slot 1 -> 2)
-  sw   t1, 68(a0)   (s06_barrier: slot 7 -> 6)
-  add  t5, t4, t4   (s06_barrier: slot 6 -> 7)
-  lw   t0, 16(a0)   (s07_branch: slot 3 -> 1)
-  addi t1, a1, 1   (s07_branch: slot 1 -> 2)
-  addi t2, a2, 1   (s07_branch: slot 2 -> 3)
-  addi t2, a2, 1   (s08_div: slot 3 -> 2)
-  addi t3, a2, 2   (s08_div: slot 4 -> 3)
-  add  t5, t2, t3   (s08_div: slot 6 -> 4)
-  add  t5, t5, t4   (s08_div: slot 7 -> 6)
-  add  t1, t0, a1   (s08_div: slot 2 -> 7)
+--- without forwarding ---
+Reordered blocks: 7   modelled cycles saved: 25   hoisted above a branch (crossBranch): 3
+  s01_loaduse: 15 -> 12 cycles
+  s02_mul: 18 -> 14 cycles
+  s04_memory: 16 -> 13 cycles
+  s06_barrier: 15 -> 13 cycles
+  s07_branch: 6 -> 4 cycles
+  s08_div: 38 -> 30 cycles
+  s11_alu_chain: 16 -> 13 cycles
+Hoisted above a branch:
+  line 181   x01_then -> x01_parent
+  line 233   x05_then -> x05_parent
+  line 234   x05_then -> x05_parent
+Instructions executed (a3=0): 112 -> 112   (a3=1): 118 -> 118
 
-Hoisted above a branch (crossBranch):
-  line 161   x01_then -> x01_parent
-
-Instructions: 113 (unchanged), in the written file: 113
-Instructions executed (a3=0): 100 -> 100   (a3=1): 103 -> 103
-Expected reorder list checked for the default input (7 blocks, 1 cross-branch hoists).
+Only without forwarding: s11_alu_chain
 
 All instruction-scheduling checks passed.
 
