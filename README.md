@@ -1,5 +1,7 @@
 # RISC-V Assembly Optimizer
 
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+
 `asmopt` reads a RISC-V assembly file, optionally optimizes it, and writes the result to a new `.s` file. It comes in two forms: a command-line tool (`asmopt-cli`) and a Qt desktop GUI (`asmopt-gui`) that lets you pick passes and view the changes side by side.
 
 ## Requirements
@@ -574,3 +576,28 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 
 - Always check `out.s` against your input before relying on it. `--verify` / `--verify-each` do this on Kites for you.
 - Passes run in a fixed order regardless of how you list them on the command line, and the whole sequence repeats until nothing changes.
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+`external/kites-cli` is the Kites simulator and has its own terms.
+
+## Authors
+
+- B.V. Dhanush
+- V Madhu Srujan Sarvajith
+
+## GUI
+
+![Main window](docs/images/gui-main.png)
+*Editor, pass panel and diff view*
+
+<p align="center">
+  <img src="docs/images/gui-analytics.png" alt="Analytics" width="48%">
+  <img src="docs/images/gui-cycles.png" alt="Cycles and time estimate" width="48%">
+</p>
+<p align="center"><em>Analytics tab (left) and Cycles &amp; time tab (right)</em></p>
