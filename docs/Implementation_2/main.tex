@@ -1,0 +1,179 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lastpage}
+\usepackage{float}
+\usepackage{amsmath,booktabs,array,longtable,enumitem,hyperref,xcolor,titlesec,fancyhdr,tabularx}
+\usepackage[T1]{fontenc}
+\usepackage{tikz,multicol,graphicx}
+\usetikzlibrary{arrows.meta,calc}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\usepackage[all]{hypcap}
+\setlist{itemsep=2pt,topsep=3pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\lhead{RISC-V Assembly Optimiser}
+\rhead{Implementation-2 Report}
+\cfoot{}
+\rfoot{Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\footrulewidth}{0.4pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries RISC-V Assembly Optimiser}\\[6pt]
+{\large \textbf{Project Stage-3: Implementation-2}}\\[10pt]
+November 2026\\[6pt]
+\textbf{Course:} CS2323 -- Computer Architecture \\ [8pt]
+\begin{tabular}{ll}
+\toprule
+\textbf{Team member} & \textbf{Roll No.}\\
+\midrule
+B V Dhanush & CS25BTECH11008\\
+Madhu Srujan Sarvajith V & CS25BTECH11064\\
+\bottomrule
+\end{tabular}\\[6pt]
+\end{center}
+
+\section{Overview and Status}
+The optimiser reads a RISC-V assembly file, runs a chosen set of optimisation passes and writes a new \texttt{.s} file that should behave the same. At Implementation-1 only stages 1 and 2 of the planned flow and dead-code elimination were finished. All four planned stages are now implemented, together with the command-line driver, a Qt GUI, Linux AppImage packaging and an equivalence checker based on the Kites simulator. We estimate the project at about \textbf{90\%} of the planned scope.(\autoref{sec:pending}).
+
+\autoref{fig:status} shows the flow with every planned module now done (green) and the remaining items in grey.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners=3pt,minimum width=2.45cm,minimum height=0.9cm,font=\scriptsize,align=center},
+  done/.style={box,fill=green!22},
+  todo/.style={box,fill=gray!15,dashed},
+  stagelabel/.style={font=\scriptsize\bfseries,anchor=south west},
+  arr/.style={-{Stealth[length=2mm]},thick}]
+\node[stagelabel] at (-1.2,-0.45) {1. Front end and control-flow structure};
+\node[done] (a1) at (0,-1.2) {\texttt{input.s}};
+\node[done] (a2) at (3.1,-1.2) {Parser};
+\node[done] (a3) at (6.2,-1.2) {Basic blocks};
+\node[done] (a4) at (9.3,-1.2) {CFG};
+\node[done] (a5) at (12.4,-1.2) {EBBs};
+\foreach \x/\y in {a1/a2,a2/a3,a3/a4,a4/a5} \draw[arr] (\x) -- (\y);
+\node[stagelabel] at (-1.2,-2.65) {2. Analysis and structural clean-up};
+\node[done] (b1) at (0,-3.4) {DFS / RPO};
+\node[done] (b2) at (3.1,-3.4) {Dominators};
+\node[done] (b3) at (6.2,-3.4) {Unreachable code\\(\texttt{unreach})};
+\node[done] (b4) at (9.3,-3.4) {Liveness};
+\foreach \x/\y in {b1/b2,b2/b3,b3/b4} \draw[arr] (\x) -- (\y);
+\node[stagelabel] at (-1.2,-4.85) {3. EBB and block-level optimisations};
+\node[done] (c1) at (0,-5.6) {Const. prop.\\\& folding (\texttt{cpf})};
+\node[done] (c2) at (3.1,-5.6) {Copy prop.\\(\texttt{cp})};
+\node[done] (c3) at (6.2,-5.6) {CSE / value\\numbering (\texttt{ecs})};
+\node[done] (c4) at (9.3,-5.6) {Peephole\\(\texttt{po})};
+\node[done] (c5) at (12.4,-5.6) {Dead code\\(\texttt{dce})};
+\foreach \x/\y in {c1/c2,c2/c3,c3/c4,c4/c5} \draw[arr] (\x) -- (\y);
+\node[stagelabel] at (-1.2,-7.05) {4. Loop and pipeline-aware optimisation, output, checking};
+\node[done] (d1) at (0,-7.8) {Natural loops};
+\node[done] (d2) at (3.1,-7.8) {LICM\\(\texttt{licm})};
+\node[done] (d3) at (6.2,-7.8) {Unrolling\\(\texttt{lu})};
+\node[todo] (d4) at (9.3,-7.8) {Scheduling\\(\texttt{sched}/\texttt{schedx})};
+\node[done] (d5) at (12.4,-7.8) {Assembly writer\\\texttt{output.s}};
+\foreach \x/\y in {d1/d2,d2/d3,d3/d4,d4/d5} \draw[arr] (\x) -- (\y);
+\node[done] (e1) at (3.1,-9.4) {Pass manager\\(repeat until stable)};
+\node[done] (e2) at (6.2,-9.4) {Equivalence check\\(Kites)};
+\node[todo] (e3) at (9.3,-9.4) {Cycle / time\\estimator};
+\node[done] (e4) at (12.4,-9.4) {CLI, GUI,\\AppImage};
+\end{tikzpicture}}
+\caption{Implementation status at Implementation-2}
+\label{fig:status}
+\end{figure}
+
+\section{What Has Been Implemented}
+
+\subsection{Optimisation passes}
+\begin{longtable}{L{2.2cm} L{3.4cm} L{9.0cm}}
+\toprule
+\textbf{Key} & \textbf{Pass} & \textbf{What it does}\\
+\midrule
+\endhead
+\texttt{unreach} & Unreachable code & Deletes blocks that cannot be reached from the entry block.\\
+\texttt{cpf} & Constant propagation and folding & Tracks registers with known constant values through each EBB and replaces arithmetic on them with \texttt{li}.\\
+\texttt{cp} & Copy propagation & Uses the original register instead of a copy made with \texttt{mv}.\\
+\texttt{ecs} & Common subexpressions & Value numbering over EBBs; reuses an earlier result instead of recomputing it.\\
+\texttt{po} & Peephole & Local clean-ups: \texttt{nop}s, self copies, redundant copy pairs, repeated computations and redundant reloads.\\
+\texttt{dce} & Dead code & Removes instructions whose result is never used, using liveness with the exit-boundary and call/\texttt{ecall} rules.\\
+\texttt{licm} & Loop-invariant motion & Moves computations that do not change inside a loop into a block before the loop.\\
+\texttt{lu} & Loop unrolling & Fully unrolls loops with a small fixed trip count and partially unrolls others.\\
+
+\bottomrule
+\end{longtable}
+
+\subsection{Driver, output and tools}
+\begin{itemize}
+\item \textbf{Assembly writer.} Writes the optimised program back to a \texttt{.s} file. Instructions come from the CFG; comments, directives and data labels are put back in place from the original lines, in the register-naming style of the input.
+\item \textbf{Pass manager.} Runs the chosen passes in a fixed order and repeats the whole sequence until a round produces exactly the same code (or a state already seen), with a limit of 10 rounds. One round often exposes work for the next, for example folding a constant makes a copy dead, which \texttt{dce} removes in the following round. Both the CLI and the GUI use it.
+\item \textbf{Command-line tool}
+\item \textbf{GUI} \texttt{asmopt-gui}: tick boxes for the passes, input and output side by side with changed lines highlighted, the pass log, the instruction count before and after, and an ``Evaluate'' box that runs the equivalence check in the background.
+\item \textbf{Linux AppImage of the GUI}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{image.png}
+    \caption{Linux AppImage of the GUI}
+    \label{fig:GUI}
+\end{figure}
+\end{itemize}
+
+\subsection{Equivalence checker (Kites)}
+The checker (\texttt{src/EquivalenceChecker.*}) runs the original and the optimised program on the command-line build of the Kites RISC-V simulator (\texttt{kites-cli}) and compares the results. Two programs are called \emph{equivalent} when both assemble and finish (no runtime error, no time-out after 10\,s) and they end with the same program output, the same data memory (the first 1\,KB from \texttt{0x10000000}, where Kites places \texttt{.data}) and the same register values. 
+
+Kites starts at the first instruction with every register at zero and only knows some directives, so the checker runs a prepared copy of each program: a start-up stub sets \texttt{sp} and calls \texttt{main}/\texttt{\_start}, \texttt{.L} labels are renamed and unsupported directives are dropped or renamed. Both programs get exactly the same changes.
+
+\paragraph{Checking after every pass.} With \texttt{-{}-verify} only the final output is compared with the input. The new \texttt{-{}-verify-each} option (and the GUI check box ``\dots after every pass'') runs the original once, then runs the passes one at a time through a hook in the pass manager and compares the code after \emph{every pass that changed it}, in every round. It stops at the first pass that breaks equivalence, reports that pass and round, and saves that intermediate code as \texttt{out.s.broken-<pass>-r<round>.s}. This turns ``the output is wrong'' into ``pass X in round N is wrong''.
+
+\section{Testing}
+The \texttt{tests/} folder has one folder per module with an assembly input, a C++ test driver  and the recorded output. Most folders also have a README that explains the expected result, derived by hand, and checks the recorded output against it.
+
+For example, the CFG test checks every edge against a hand derivation and against an independent script, and has a built-in consistency check that every edge appears on both of its blocks. Loop-invariant motion, unrolling and scheduling do not have their own unit-test folders yet; they are covered by the example programs and the equivalence check below.
+
+
+
+\section{Verification Approach}
+\begin{enumerate}
+\item \textbf{By test module.} Each unit test has an expected result  from the source and is compared with the recorded output .
+\item \textbf{Equivalence on a simulator.} The original and optimised programs are run on Kites and their output, data memory and return registers are compared (\texttt{-{}-verify}).
+\item \textbf{Per-pass equivalence.} \texttt{-{}-verify-each} finds the first pass that breaks a program, which narrows a bug down to one pass and one round.
+\end{enumerate}
+
+\section{What Went as Planned and What Changed}
+\subsection{As planned}
+\begin{itemize}
+\item All analyses and passes from the scope document, including the stretch goal of loop unrolling.
+\item The main driver with command-line options, the assembly writer, the Makefile and a test folder for most modules.
+\item A GUI  that shows input and output side by side.
+\end{itemize}
+\subsection{Deviations}
+\begin{itemize}
+\item \textbf{Equivalence checking.} The scope planned a script that uses third-party simulators. We instead built the checker into the tool (C++, used by both CLI and GUI), still using Kites to execute the programs. Checking after every pass was not planned and was added.
+\item \textbf{Packaging.} A Linux AppImage of the GUI and a GitHub Actions build were added, which were not in the scope.
+\end{itemize}
+
+\section{Problems Faced}
+\begin{itemize}
+    \item kites-cli few bugs which made us doubt our project has a bug which wasted a lot time, later contacted the kites devloper and resolved the issue with kites-cli
+\end{itemize}
+\section{Pending Items}\label{sec:pending}
+\begin{itemize}
+\item \textbf{Cycle / time estimator} 
+\item \textbf{Scheduler} 
+\item Further improve the gui
+\end{itemize}
+
+\section{Use of LLM Tools}
+We disclose all LLM assistance below.
+\begin{itemize}
+\item Used Claude to refine the code written by us.
+\item Used gemini to get suggestions on the ui of gui
+\item ChatGpt was used to draft and typeset this report from our notes on the work done, the
+problems we faced and the scope document.
+\end{itemize}
+
+\end{document}
