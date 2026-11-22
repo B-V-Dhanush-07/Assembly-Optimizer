@@ -20,6 +20,7 @@ Run from the project root:
 
 ```
 make            # builds only the CLI                -> dist/asmopt-cli
+make all        # builds cli,gui,linux appimage
 make cli        # builds only the CLI                -> dist/asmopt-cli
 make gui        # builds only the Qt GUI             -> dist/asmopt-gui
 make appimage   # builds the GUI as a Linux AppImage -> dist/*.AppImage (needs podman, see below)

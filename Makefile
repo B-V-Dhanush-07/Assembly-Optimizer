@@ -1,6 +1,7 @@
 # RISC-V Assembly Optimizer
 #
 #   make            builds cli                               ->  dist/asmopt-cli
+#	make all        builds cli,gui,linux appimage
 #   make cli        builds cli                               ->  dist/asmopt-cli
 #   make gui        build the Qt GUI                         ->  dist/asmopt-gui
 #   make appimage   build the GUI as a Linux AppImage        ->  dist/*.AppImage  (needs podman)
@@ -35,7 +36,7 @@ CPU    ?= fwd
 
 .PHONY: all cli gui appimage tests sched-test cpus run clean
 
-all: cli
+all: cli gui appimage
 
 cli: main.cpp $(OBJ)
 	@mkdir -p dist
