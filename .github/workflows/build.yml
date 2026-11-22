@@ -184,7 +184,7 @@ jobs:
           path: Assembly_Optimizer-macos.zip
 
   # kites-cli: the Kites simulator CLI that --verify / --verify-each run the programs on.
-  # Built from the official Kites sources (https://github.com/hghit-harshit/Kites) without its GUI,
+  # Built from the Kites sources (https://github.com/hghit-harshit/Kites, submodule external/Kites) without its GUI,
   # with the Qt libraries it needs packed next to it, so it runs on a machine without Qt.
   kites-cli:
     needs: build
@@ -204,13 +204,19 @@ jobs:
       run:
         shell: bash
     steps:
+      # Kites is a git submodule in external/Kites, pinned to one commit: the release is built
+      # from exactly the Kites version this repository was tested with, not the latest one.
       - uses: actions/checkout@v4
-
-      - name: Get the Kites sources
-        uses: actions/checkout@v4
         with:
-          repository: hghit-harshit/Kites
-          path: kites-src
+          submodules: true
+
+      - name: Check the Kites submodule is there
+        run: |
+          test -f external/Kites/cli/main.cpp || {
+            echo "external/Kites is empty. Add the submodule once with:"
+            echo "  git submodule add https://github.com/hghit-harshit/Kites external/Kites"
+            exit 1; }
+          git -C external/Kites log -1 --format='Building Kites at %h (%cd): %s'
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -224,19 +230,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake patchelf libgl1-mesa-dev libxkbcommon-x11-0
 
-      # In batch mode the CLI loads the program and runs it; LoadProgram also sets a breakpoint at
-      # the end of the program (for the GUI), and the 5-stage VMs pause there forever when no GUI
-      # resumes them. Clear the breakpoints after loading, unless the sources already do.
-      - name: Make the 5-stage VMs finish in the CLI
-        run: |
-          if ! grep -q 'setBreakpoints({})' kites-src/cli/main.cpp; then
-            perl -0pi -e 's/(manager\.setStepDelay\(0\);\s*\n\s*manager\.loadProgram\(program\);\n)/$1    manager.setBreakpoints({});\n/' kites-src/cli/main.cpp
-          fi
-          grep -n 'setBreakpoints' kites-src/cli/main.cpp
-
       - name: Build kites-cli (no GUI)
         run: |
-          cmake -S kites-src -B kites-build -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
+          cmake -S external/Kites -B kites-build -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build kites-build --config Release --target kites_cli -j 4
 
       - name: Package (Linux)

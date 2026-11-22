@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>asmopt · RISC-V Assembly Optimizer</title>
+<meta name="description" content="Optimize RISC-V assembly, compare the result line by line, estimate cycles and check equivalence on Kites.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Cpath d='M9 22l5-12h4l5 12h-3.6l-1-2.6h-4.8L12.6 22zM14.6 16.5h2.8L16 12.6z' fill='white'/%3E%3C/svg%3E">
+<script>
+  // apply the saved theme before the page paints (no flash)
+  try { var t = localStorage.getItem('asmopt.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#/" aria-label="asmopt home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 22l5-12h4l5 12h-3.6l-1-2.6h-4.8L12.6 22zM14.6 16.5h2.8L16 12.6z" fill="var(--on-accent)"/></svg>
+      </span>
+      <span class="brand-name">asmopt</span>
+      <span class="brand-sub">RISC-V optimizer</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#/" data-route="home">Home</a>
+      <a href="#/playground" data-route="playground">Playground</a>
+      <a href="#/kites" data-route="kites">Kites runner</a>
+      <a href="#/docs" data-route="docs">Docs</a>
+      <a href="#/about" data-route="about">About</a>
+    </nav>
+    <div class="topbar-tools">
+      <span id="server-status" class="status-dot" title="Checking the server…" aria-live="polite"><span class="dot"></span><span class="status-text">…</span></span>
+      <button id="theme-toggle" class="icon-btn" type="button" title="Theme: follow system" aria-label="Switch theme">
+        <svg class="i-auto" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>
+        <svg class="i-light" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>
+        <svg class="i-dark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+<!-- ============================================================ HOME -->
+<section class="page" data-page="home" hidden>
+  <div class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">CS2323 course project</p>
+      <h1>Faster RISC-V assembly, with the receipts.</h1>
+      <p class="lead">asmopt reads a RISC-V <code>.s</code> file, runs classic compiler optimizations on it, schedules the code for the pipeline it will run on, and shows you exactly what changed, how many cycles it saves, and whether the result still behaves the same on the Kites simulator.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="#/playground">Open the playground</a>
+        <a class="btn btn-lg" href="#/docs">Read the docs</a>
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="mini-diff">
+        <div class="mini-pane">
+          <div class="mini-title">input.s</div>
+          <div class="ml"><span class="g">9</span><code>li   t0, 10</code></div>
+          <div class="ml mk-removed"><span class="g">−</span><code>li   t1, 5</code></div>
+          <div class="ml mk-changed"><span class="g">~11</span><code>add  t2, t0, t1</code></div>
+          <div class="ml mk-moved"><span class="g">→14</span><code>lw   a0, 0(s0)</code></div>
+          <div class="ml mk-removed"><span class="g">−</span><code>nop</code></div>
+          <div class="ml"><span class="g">14</span><code>addi a1, a1, 1</code></div>
+        </div>
+        <div class="mini-pane">
+          <div class="mini-title">output.s</div>
+          <div class="ml"><span class="g">9</span><code>li   t0, 10</code></div>
+          <div class="ml mk-changed"><span class="g">~11</span><code>li t2, 15</code></div>
+          <div class="ml"><span class="g">12</span><code>addi a1, a1, 1</code></div>
+          <div class="ml mk-moved"><span class="g">←12</span><code>lw   a0, 0(s0)</code></div>
+          <div class="ml mk-added"><span class="g">+</span><code>slli a2, a0, 2</code></div>
+          <div class="ml"><span class="g"> </span><code class="muted">2.37× faster · equivalent ✓</code></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="section-title">What it does</h2>
+  <div class="feature-grid">
+    <article class="feature">
+      <div class="f-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></div>
+      <h3>Optimization passes</h3>
+      <p>Unreachable code, constant propagation &amp; folding, copy propagation, common subexpressions, peephole, dead code, loop-invariant motion, loop unrolling and scheduling, repeated until the code stops changing.</p>
+    </article>
+    <article class="feature">
+      <div class="f-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="4" height="10" rx="1" fill="currentColor"/><rect x="10" y="7" width="4" height="10" rx="1" fill="currentColor" opacity=".7"/><rect x="17" y="7" width="4" height="10" rx="1" fill="currentColor" opacity=".45"/></svg></div>
+      <h3>Target-processor scheduling</h3>
+      <p>Reorders instructions to hide load, multiply and divide latency for a 5-stage pipeline <b>with</b> or <b>without</b> forwarding. Each has its own latency table.</p>
+    </article>
+    <article class="feature">
+      <div class="f-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13V9M9 2h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <h3>Cycle &amp; time estimate</h3>
+      <p>A static estimate of executed instructions, stalls, branch penalty, total cycles, CPI and run time at your clock, before and after, with the busiest blocks.</p>
+    </article>
+    <article class="feature">
+      <div class="f-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></div>
+      <h3>Analytics</h3>
+      <p>Instructions removed, cycles saved, speed-up, stalls removed, a cycle breakdown, the instruction mix before and after, and how many changes each pass made.</p>
+    </article>
+    <article class="feature">
+      <div class="f-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <h3>Kites equivalence check</h3>
+      <p>Runs the input and the output on the Kites RISC-V simulator and compares program output, data memory and the registers you choose, at the end or after every pass.</p>
+    </article>
+    <article class="feature">
+      <div class="f-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="3" rx="1" fill="var(--c-removed)"/><rect x="3" y="9" width="18" height="3" rx="1" fill="var(--c-changed)"/><rect x="3" y="14" width="18" height="3" rx="1" fill="var(--c-moved)"/><rect x="3" y="19" width="12" height="2.5" rx="1" fill="var(--c-added)"/></svg></div>
+      <h3>Line colouring</h3>
+      <p>Every differing line is marked removed, changed, moved or added. A moved or changed line names its partner line; click it to jump there.</p>
+    </article>
+  </div>
+
+  <h2 class="section-title">Quick start</h2>
+  <ol class="steps">
+    <li><b>Open the <a href="#/playground">Playground</a></b> and pick an example, paste your code, or drop a <code>.s</code> file on the editor.</li>
+    <li><b>Choose passes</b> (or tick <i>All</i>) and the target processor the code will run on.</li>
+    <li><b>Press Optimize</b> (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd>). Read the changes, cycles, analytics and the Kites verdict, then download the output.</li>
+  </ol>
+
+  <h2 class="section-title">Three ways to use it</h2>
+  <div class="ways">
+    <div class="way">
+      <div class="way-tag">Command line</div>
+      <h3>CLI</h3>
+      <p>Optimize a file, print the cycle estimate or check it on Kites from a terminal or a script.</p>
+      <pre class="code"><code>./dist/asmopt-cli in.s out.s all --cycles
+./dist/asmopt-cli in.s out.s all --verify</code></pre>
+    </div>
+    <div class="way">
+      <div class="way-tag">Browser</div>
+      <h3>This website</h3>
+      <p>Everything in one place: editor, line-by-line changes, cycles, analytics and the Kites verdict.</p>
+      <a class="btn btn-primary btn-sm" href="#/playground">Open the playground</a>
+    </div>
+    <div class="way">
+      <div class="way-tag">Desktop</div>
+      <h3>Qt GUI</h3>
+      <p>The same passes and views in a native window, with settings that are remembered.</p>
+      <pre class="code"><code>./dist/asmopt-gui [file.s]</code></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ PLAYGROUND -->
+<section class="page page-wide" data-page="playground" hidden>
+  <div id="kites-banner" class="banner banner-warn" hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l10 18H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5M12 18v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <div><b>Kites simulator not found:</b> the equivalence check is off.</div>
+  </div>
+  <div id="cli-banner" class="banner banner-error" hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v6M12 16.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <div><b>Optimizer not found:</b> the server cannot find <code>asmopt-cli</code>, so nothing can be optimized.</div>
+  </div>
+  <div id="server-banner" class="banner banner-error" hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v6M12 16.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <div><b>Server not reachable:</b> the asmopt server is not running. <button class="link-btn" type="button" data-action="retry-info">Retry</button></div>
+  </div>
+
+  <div class="pg-grid">
+    <aside class="card options" id="options" aria-label="Options">
+      <div class="opts-bar">
+        <button class="opts-toggle" type="button" id="opts-toggle" aria-expanded="true" aria-controls="opts-body" title="Show or hide the options">
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="opts-title">Options</span><span class="opts-summary" id="opts-summary"></span>
+        </button>
+        <button class="link-btn" type="button" id="opt-reset">Reset</button>
+      </div>
+      <div class="opts-body" id="opts-body">
+        <section class="og" data-group="passes">
+          <button class="og-head" type="button" aria-expanded="true" aria-controls="og-passes"><svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="og-title">Passes</span><span class="og-sum" data-sum="passes"></span></button>
+          <div class="og-body" id="og-passes">
+            <label class="check check-all"><input type="checkbox" id="pass-all"><span><b>All</b> <span class="muted">every pass except schedx</span></span></label>
+            <div id="pass-list" class="pass-list"></div>
+          </div>
+        </section>
+        <section class="og" data-group="cpu">
+          <button class="og-head" type="button" aria-expanded="true" aria-controls="og-cpu"><svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="og-title">Target processor</span><span class="og-sum" data-sum="cpu"></span></button>
+          <div class="og-body" id="og-cpu">
+            <div class="seg" role="radiogroup" aria-label="Target processor">
+              <label><input type="radio" name="cpu" value="fwd" checked><span>With forwarding</span></label>
+              <label><input type="radio" name="cpu" value="nofwd"><span>No forwarding</span></label>
+            </div>
+            <div class="row2">
+              <label class="field"><span>Clock (MHz)</span><input type="number" id="opt-clock" min="0.001" max="100000" step="any" value="100"></label>
+              <label class="field"><span>Unknown loops run</span><input type="number" id="opt-loops" min="1" max="100000" step="1" value="10"></label>
+            </div>
+            <button class="link-btn small" type="button" data-modal="cpu">ⓘ Latencies of each processor</button>
+          </div>
+        </section>
+        <section class="og" data-group="check">
+          <button class="og-head" type="button" aria-expanded="true" aria-controls="og-check"><svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="og-title">Kites equivalence check</span><span class="og-sum" data-sum="check"></span></button>
+          <div class="og-body" id="og-check">
+            <div class="seg seg3" role="radiogroup" aria-label="Kites check">
+              <label><input type="radio" name="check" value="none" checked><span>Off</span></label>
+              <label><input type="radio" name="check" value="final"><span>At the end</span></label>
+              <label><input type="radio" name="check" value="each"><span>Every pass</span></label>
+            </div>
+            <div class="check-opts">
+              <label class="field"><span>VM</span><select id="opt-vm"></select></label>
+              <label class="field"><span>Registers that must match</span>
+                <select id="opt-regs">
+                  <option value="ret">Return regs (a0, a1)</option>
+                  <option value="all">All registers (x1–x31)</option>
+                  <option value="custom">Custom list…</option>
+                </select>
+              </label>
+              <label class="field" id="regs-custom-field" hidden><span>Custom registers</span><input type="text" id="opt-regs-custom" placeholder="a0,a1,s0,s1" spellcheck="false" autocomplete="off"></label>
+              <label class="field"><span>Time-out (seconds)</span><input type="number" id="opt-timeout" min="1" max="600" step="1" value="10"></label>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="opt-actions">
+        <button class="btn btn-primary btn-block" id="btn-optimize" type="button">
+          <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg>
+          <span class="btn-label">Optimize</span><span class="kbd-hint"><kbd>Ctrl</kbd><kbd>↵</kbd></span>
+        </button>
+        <button class="btn btn-block" id="btn-download" type="button" disabled title="Download the optimized .s file">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="dl-label">Download .s</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="card editor-card">
+      <div class="card-head editor-head">
+        <h2>Source</h2>
+        <div class="editor-tools">
+          <label class="sr-only" for="example-select">Load an example</label>
+          <select id="example-select"><option value="">Load an example…</option></select>
+          <button class="btn btn-sm" type="button" id="btn-upload">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 20V9M7 14l5-5 5 5M5 4h14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Upload .s
+          </button>
+          <input type="file" id="file-input" accept=".s,.S,.asm,.txt,text/plain" hidden>
+          <button class="btn btn-sm btn-ghost" type="button" id="btn-clear">Clear</button>
+        </div>
+      </div>
+      <div class="editor" id="editor">
+        <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
+        <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="RISC-V assembly source" placeholder="# paste RISC-V assembly here, pick an example, or drop a .s file"></textarea>
+        <div class="drop-overlay" aria-hidden="true"><div>Drop a <code>.s</code> file to load it</div></div>
+      </div>
+      <div class="editor-foot"><span id="editor-info">0 lines · 0 instructions</span><span id="editor-file" class="muted"></span></div>
+    </div>
+  </div>
+
+  <div class="card results" id="results">
+    <div class="results-head">
+      <div id="run-summary" class="run-summary"><span class="muted">Press <b>Optimize</b> to see what changes.</span></div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Results">
+      <button role="tab" class="tab" id="tab-changes" aria-controls="panel-changes" aria-selected="true" data-tab="changes">Changes</button>
+      <button role="tab" class="tab" id="tab-cycles" aria-controls="panel-cycles" aria-selected="false" data-tab="cycles" tabindex="-1">Cycles &amp; time</button>
+      <button role="tab" class="tab" id="tab-analytics" aria-controls="panel-analytics" aria-selected="false" data-tab="analytics" tabindex="-1">Analytics</button>
+      <button role="tab" class="tab" id="tab-equiv" aria-controls="panel-equiv" aria-selected="false" data-tab="equiv" tabindex="-1">Equivalence <span class="tab-badge" id="equiv-badge" hidden></span></button>
+      <button role="tab" class="tab" id="tab-log" aria-controls="panel-log" aria-selected="false" data-tab="log" tabindex="-1">Log</button>
+    </div>
+    <div class="tab-panel" role="tabpanel" id="panel-changes" aria-labelledby="tab-changes" data-panel="changes"></div>
+    <div class="tab-panel" role="tabpanel" id="panel-cycles" aria-labelledby="tab-cycles" data-panel="cycles" hidden></div>
+    <div class="tab-panel" role="tabpanel" id="panel-analytics" aria-labelledby="tab-analytics" data-panel="analytics" hidden></div>
+    <div class="tab-panel" role="tabpanel" id="panel-equiv" aria-labelledby="tab-equiv" data-panel="equiv" hidden></div>
+    <div class="tab-panel" role="tabpanel" id="panel-log" aria-labelledby="tab-log" data-panel="log" hidden></div>
+  </div>
+</section>
+
+<!-- ============================================================ KITES RUNNER -->
+<section class="page page-wide" data-page="kites" hidden>
+  <div class="page-head">
+    <h1>Kites runner</h1>
+    <p class="lead">Run any RISC-V program on the Kites simulator, without optimizing it, and see what it prints and the registers it ends with.</p>
+  </div>
+  <div id="kites-banner-2" class="banner banner-warn" hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l10 18H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5M12 18v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <div><b>Kites simulator not found:</b> programs cannot be run.</div>
+  </div>
+  <div class="kr-grid">
+    <div class="card editor-card">
+      <div class="card-head editor-head">
+        <h2>Program</h2>
+        <div class="editor-tools">
+          <select id="kr-example" aria-label="Load an example"><option value="">Load an example…</option></select>
+          <button class="btn btn-sm" type="button" id="kr-from-pg" title="Copy the Playground source">Use Playground source</button>
+          <button class="btn btn-sm" type="button" id="kr-from-out" title="Copy the last optimized output" disabled>Use last output</button>
+        </div>
+      </div>
+      <div class="editor" id="kr-editor">
+        <div class="editor-gutter" aria-hidden="true"></div>
+        <textarea id="kr-source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Program to run" placeholder="# RISC-V program to run on Kites"></textarea>
+        <div class="drop-overlay" aria-hidden="true"><div>Drop a <code>.s</code> file to load it</div></div>
+      </div>
+      <div class="kr-controls">
+        <label class="field"><span>VM</span><select id="kr-vm"></select></label>
+        <label class="field"><span>Time-out (s)</span><input type="number" id="kr-timeout" min="1" max="600" value="10"></label>
+        <button class="btn btn-primary" id="kr-run" type="button">Run on Kites</button>
+      </div>
+    </div>
+    <div class="card kr-result" id="kr-result">
+      <div class="empty">Press <b>Run on Kites</b> to see the output and registers.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ DOCS -->
+<section class="page" data-page="docs" hidden>
+  <div class="docs-layout">
+    <nav class="docs-toc" aria-label="On this page">
+      <div class="toc-title">On this page</div>
+      <a href="#/docs/passes">Passes</a>
+      <a href="#/docs/rounds">Rounds</a>
+      <a href="#/docs/processors">Target processors</a>
+      <a href="#/docs/cycles">Cycle estimate</a>
+      <a href="#/docs/equivalence">Equivalence check</a>
+      <a href="#/docs/colours">Line colours</a>
+      <a href="#/docs/cli">CLI options</a>
+    </nav>
+    <article class="docs">
+      <h1>Documentation</h1>
+      <p class="lead">Everything the optimizer does, with the same names the CLI and the GUI use.</p>
+
+      <h2 id="docs-passes">Passes</h2>
+      <p>Give one pass, or several separated by commas with no spaces. <code>all</code> runs everything except <code>schedx</code>. Passes always run in this fixed order, whatever order you list them in.</p>
+      <div class="pass-docs">
+        <div class="pd"><div class="pd-head"><code>unreach</code><span>Remove unreachable code</span></div>
+          <p>Removes blocks that can never be reached from the entry.</p>
+          <div class="ba"><pre><code>  j    done
+<del>  li   a0, 123</del>
+done:</code></pre><span class="arrow">→</span><pre><code>  j    done
+done:</code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>cpf</code><span>Constant propagation and folding</span></div>
+          <p>Replaces registers with known constant values and folds the arithmetic.</p>
+          <div class="ba"><pre><code>li   t0, 10
+li   t1, 5
+add  t2, t0, t1</code></pre><span class="arrow">→</span><pre><code>li   t0, 10
+li   t1, 5
+<ins>li   t2, 15</ins></code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>cp</code><span>Copy propagation</span></div>
+          <p>Uses the original register instead of a copy of it.</p>
+          <div class="ba"><pre><code>mv   t4, t3
+add  t5, t4, t1</code></pre><span class="arrow">→</span><pre><code>mv   t4, t3
+<ins>add  t5, t3, t1</ins></code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>ecs</code><span>Common subexpression elimination</span></div>
+          <p>Reuses a result instead of computing the same expression again (value numbering).</p>
+          <div class="ba"><pre><code>add  a2, t0, t1
+add  a3, t0, t1</code></pre><span class="arrow">→</span><pre><code>add  a2, t0, t1
+<ins>mv   a3, a2</ins></code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>po</code><span>Peephole optimization</span></div>
+          <p>Small local clean-ups: no-ops, self copies, redundant copy pairs, repeated computations, redundant reloads.</p>
+          <div class="ba"><pre><code><del>nop</del>
+<del>mv   t6, t6</del>
+<del>addi t6, t6, 0</del></code></pre><span class="arrow">→</span><pre><code class="muted"># (all three removed)</code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>dce</code><span>Dead code elimination</span></div>
+          <p>Removes instructions whose result is never used.</p>
+          <div class="ba"><pre><code><del>li   a6, 99</del>
+li   a0, 1
+ret</code></pre><span class="arrow">→</span><pre><code>li   a0, 1
+ret</code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>licm</code><span>Loop-invariant code motion</span></div>
+          <p>Moves computations that do not change inside a loop to a block before the loop.</p>
+          <div class="ba"><pre><code>loop:
+  mul  s3, a4, a5
+  add  s4, s4, s3
+  addi t0, t0, -1
+  bnez t0, loop</code></pre><span class="arrow">→</span><pre><code><ins>  mul  s3, a4, a5</ins>
+loop:
+  add  s4, s4, s3
+  addi t0, t0, -1
+  bnez t0, loop</code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>lu</code><span>Loop unrolling</span></div>
+          <p>Fully unrolls loops with a small fixed trip count, and partially unrolls others.</p>
+          <div class="ba"><pre><code>  li   t0, 2
+loop:
+  addi a0, a0, 3
+  addi t0, t0, -1
+  bnez t0, loop</code></pre><span class="arrow">→</span><pre><code>  li   t0, 2
+<ins>  addi a0, a0, 3</ins>
+<ins>  addi a0, a0, 3</ins>
+  …</code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>sched</code><span>Instruction scheduling</span></div>
+          <p>List scheduling inside each basic block (critical-path priority) to hide load, mul and div latency. A new order is kept only when the modelled cycle count drops.</p>
+          <div class="ba"><pre><code>lw   t0, 0(a0)
+add  t1, t0, t0
+addi a1, a1, 4</code></pre><span class="arrow">→</span><pre><code>lw   t0, 0(a0)
+<ins>addi a1, a1, 4</ins>
+add  t1, t0, t0</code></pre></div></div>
+        <div class="pd"><div class="pd-head"><code>schedx</code><span>Scheduling across branches</span></div>
+          <p><code>sched</code> plus hoisting safe instructions (plain integer ALU, result dead on the other path) above a branch inside an EBB, into an idle pipeline slot. Not part of <code>all</code>.</p>
+          <div class="ba"><pre><code>  lw   t0, 0(a0)
+  beqz t0, skip
+  addi t1, a1, 1</code></pre><span class="arrow">→</span><pre><code>  lw   t0, 0(a0)
+<ins>  addi t1, a1, 1</ins>
+  beqz t0, skip</code></pre></div></div>
+      </div>
+
+      <h2 id="docs-rounds">Repeating until stable</h2>
+      <p>After the last pass, the whole sequence starts again on the new code, because one round often exposes work for the next (folding a constant can make a copy dead, which <code>dce</code> only removes on the following round). This repeats until a round produces exactly the same code as the one before, or until 10 rounds have run. The log shows <code>=== Round n ===</code> for each round.</p>
+
+      <h2 id="docs-processors">Target processors</h2>
+      <p>Scheduling depends on the pipeline the code runs on. Only forwarding changes the schedule, so there are two: <code>--cpu</code> (CLI) or the <b>Target processor</b> choice here.</p>
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th><code>--cpu</code></th><th>Pipeline</th><th class="num">ALU</th><th class="num">Load</th><th class="num">Mul</th><th class="num">Div</th></tr></thead>
+        <tbody>
+          <tr><td><code>fwd</code> (default)</td><td>5-stage with forwarding</td><td class="num">1</td><td class="num">2</td><td class="num">3</td><td class="num">20</td></tr>
+          <tr><td><code>nofwd</code></td><td>5-stage without forwarding</td><td class="num">3</td><td class="num">3</td><td class="num">5</td><td class="num">22</td></tr>
+        </tbody>
+      </table></div>
+      <p class="muted small">Latencies in cycles. With forwarding a result is usable by the very next instruction (only a load-use pair stalls, 1 cycle). Without it every result goes through the register file first (2 stalls), so the scheduler puts more independent instructions between a producer and its user.</p>
+
+      <h2 id="docs-cycles">Cycle and time estimate</h2>
+      <p>A static estimate: nothing is run. The program is parsed and its control-flow graph is timed for the target processor.</p>
+      <div class="formula">total cycles = executed + stalls + branch penalty + fill</div>
+      <ul>
+        <li><b>Executed:</b> every block's instructions × how often it runs. A loop counts its real number of turns when it can be worked out (<code>li t0, 8 … addi t0, t0, -1; bnez t0, loop</code>), otherwise the <i>unknown loops run</i> value (default 10); nested loops multiply; a function runs as often as its call sites together; an unreachable block runs 0 times.</li>
+        <li><b>Stalls:</b> cycles the pipeline waits for an operand, with the scheduler's latencies. Values passed from one block to the next are not charged.</li>
+        <li><b>Branch penalty:</b> 2 flushed cycles per taken branch or jump. A loop's back branch is taken every iteration but the last; any other branch half the time.</li>
+        <li><b>Fill:</b> 4 cycles before the first instruction finishes in a 5-stage pipeline.</li>
+      </ul>
+      <p><b>CPI</b> = total cycles ÷ executed instructions · <b>time</b> = total cycles ÷ clock (default 100 MHz). It is an estimate for comparing before and after, not a simulation.</p>
+
+      <h2 id="docs-equivalence">Equivalence check (Kites)</h2>
+      <p>The optimizer can check its own result by running both programs on the Kites RISC-V simulator (<code>kites-cli</code>). They are <b>equivalent</b> when both assemble and finish (no runtime error, no time-out) and end with:</p>
+      <ul>
+        <li>the same program output (the <code>ecall</code> print / exit lines; single-cycle VM only),</li>
+        <li>the same data memory (1 KB from <code>0x10000000</code>, where Kites puts <code>.data</code>),</li>
+        <li>the same values in the <b>compared registers</b>: <code>a0</code> and <code>a1</code> by default (<code>--regs ret</code>), <code>x1</code>…<code>x31</code> with <code>--regs all</code>, or a list such as <code>a0,a1,s0,s1</code>.</li>
+      </ul>
+      <p>Other registers may differ; they are listed as notes, because a pass like <code>dce</code> may change registers that are dead at the end.</p>
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th></th><th>At the end (<code>--verify</code>)</th><th>After every pass (<code>--verify-each</code>)</th></tr></thead>
+        <tbody>
+          <tr><td>Checked</td><td>The final output against the input</td><td>The code after every pass that changed it, in every round</td></tr>
+          <tr><td>Kites runs</td><td>2</td><td>1 + one per changing pass</td></tr>
+          <tr><td>On failure</td><td>Lists the differences, exit code 2; the output is still written</td><td>Stops at the first bad pass and shows which pass and round, and that pass's code</td></tr>
+        </tbody>
+      </table></div>
+      <div class="table-wrap"><table class="tbl tbl-compact">
+        <thead><tr><th>Exit code</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>Equivalent (or no check asked for)</td></tr>
+          <tr><td><code>1</code></td><td>Optimizer error</td></tr>
+          <tr><td><code>2</code></td><td>Not equivalent, or the check could not run (for example <code>kites-cli</code> not found)</td></tr>
+        </tbody>
+      </table></div>
+      <div class="table-wrap"><table class="tbl tbl-compact">
+        <thead><tr><th>VM (<code>--vm</code>)</th><th>Kites processor</th></tr></thead>
+        <tbody>
+          <tr><td><code>single-cycle</code> (default)</td><td>Single-cycle</td></tr>
+          <tr><td><code>fwd</code></td><td>5-stage pipeline with forwarding</td></tr>
+          <tr><td><code>nofwd</code></td><td>5-stage pipeline without forwarding</td></tr>
+        </tbody>
+      </table></div>
+      <p class="muted small">Before running, the checker gives both programs the same start-up stub (<code>sp</code> = <code>0x7ffffff0</code>, then <code>main</code> or <code>_start</code> is called), renames <code>.L</code> labels and drops directives Kites does not know. On the pipelined VMs, program output is not compared (they have no print syscalls), only data memory and the registers.</p>
+
+      <h2 id="docs-colours">Line colours</h2>
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>Colour</th><th>Tag</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><span class="swatch sw-removed"></span> red</td><td><code>−</code></td><td><b>Removed</b>: the input line is gone</td></tr>
+          <tr><td><span class="swatch sw-changed"></span> amber</td><td><code>~12</code></td><td><b>Changed</b>: rewritten in place; the new (or old) text is line 12 of the other side</td></tr>
+          <tr><td><span class="swatch sw-moved"></span> blue</td><td><code>→12</code> / <code>←5</code></td><td><b>Moved</b>: the same instruction, reordered (scheduling, LICM)</td></tr>
+          <tr><td><span class="swatch sw-added"></span> green</td><td><code>+</code></td><td><b>Added</b>: new in the output (unrolling, rewrites)</td></tr>
+        </tbody>
+      </table></div>
+
+      <h2 id="docs-cli">CLI options</h2>
+      <pre class="code"><code>./dist/asmopt-cli &lt;input.s&gt; &lt;output.s&gt; [passes] [--cpu fwd|nofwd] [--cycles] [--verify | --verify-each]
+                  [--kites PATH] [--vm NAME] [--regs ret|all|LIST] [--timeout S]
+./dist/asmopt-cli --cpu list        # the target processors, explained</code></pre>
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>Argument</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>input.s</code></td><td>The assembly file to read</td></tr>
+          <tr><td><code>output.s</code></td><td>Where to write the result</td></tr>
+          <tr><td><code>passes</code></td><td>Optional. Comma list of passes, or <code>all</code>. With no passes the file is rewritten unchanged (a round-trip check)</td></tr>
+          <tr><td><code>--cpu NAME</code></td><td>Pipeline the code is optimized for: <code>fwd</code> (default) or <code>nofwd</code></td></tr>
+          <tr><td><code>--cycles</code></td><td>Print the cycle and time estimate of input and output</td></tr>
+          <tr><td><code>--clock MHZ</code>, <code>--loop-iters N</code></td><td>Clock for the time estimate (default 100 MHz) and trips assumed for loops with an unknown count (default 10)</td></tr>
+          <tr><td><code>--verify</code></td><td>Run input and output on Kites and check they behave the same</td></tr>
+          <tr><td><code>--verify-each</code></td><td>Check on Kites after every pass that changes the code; stop at the first one that breaks equivalence</td></tr>
+          <tr><td><code>--kites PATH</code></td><td>Where <code>kites-cli</code> is. Default: <code>$ASMOPT_KITES</code>, then next to <code>asmopt-cli</code> (and up to 3 folders above), then <code>./kites-cli</code>, <code>./dist/kites-cli</code>, then <code>$PATH</code></td></tr>
+          <tr><td><code>--vm NAME</code></td><td>Kites processor: <code>single-cycle</code> (default), <code>fwd</code> or <code>nofwd</code></td></tr>
+          <tr><td><code>--regs LIST</code></td><td>Registers that must end equal: <code>ret</code> = <code>a0</code>,<code>a1</code> (default), <code>all</code> = <code>x1</code>..<code>x31</code>, or a comma list such as <code>a0,a1,s0,s1</code></td></tr>
+          <tr><td><code>--timeout S</code></td><td>Seconds one Kites run may take before it counts as an infinite loop (default 10)</td></tr>
+        </tbody>
+      </table></div>
+
+    </article>
+  </div>
+</section>
+
+<!-- ============================================================ ABOUT -->
+<section class="page" data-page="about" hidden>
+  <div class="page-head">
+    <h1>About</h1>
+    <p class="lead">asmopt is the course project for <b>CS2323 · Computer Architecture</b>: an optimizer for RISC-V assembly built on basic blocks, a control-flow graph, dominance, liveness and loop analysis, with a pipeline-aware scheduler, a static cycle model and an equivalence check on the Kites simulator.</p>
+  </div>
+  <h2 class="section-title">Team</h2>
+  <div class="team">
+    <div class="member">
+      <div class="avatar" aria-hidden="true">BD</div>
+      <div><div class="m-name">B V Dhanush</div><div class="m-id">CS25BTECH11008</div></div>
+    </div>
+    <div class="member">
+      <div class="avatar" aria-hidden="true">MS</div>
+      <div><div class="m-name">Madhu Srujan Sarvajith V</div><div class="m-id">CS25BTECH11064</div></div>
+    </div>
+  </div>
+  <h2 class="section-title">Built with</h2>
+  <ul class="plain-list">
+    <li>C++20 core library (<code>src/</code>) shared by the CLI, the Qt GUI and this website</li>
+    <li>The <a href="https://github.com/hghit-harshit/Kites" rel="noopener">Kites</a> RISC-V simulator for the equivalence check</li>
+    <li>This site: plain HTML, CSS and JavaScript served by a small Python server. No build step, no CDN, works offline</li>
+  </ul>
+</section>
+
+<section class="page" data-page="notfound" hidden>
+  <div class="page-head"><h1>Page not found</h1><p class="lead">There is nothing at this address. <a href="#/">Go home</a>.</p></div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <span>asmopt · CS2323 course project</span>
+  <span class="muted">B V Dhanush &amp; Madhu Srujan Sarvajith V</span>
+</footer>
+
+<!-- ============================================================ MODALS -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head"><h2 id="modal-title"></h2><button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<template id="tpl-explain-cycles">
+  <p><b>A static estimate: nothing is run.</b></p>
+  <div class="formula">total cycles = executed + stalls + branch penalty + fill</div>
+  <ul>
+    <li><b>Executed:</b> every block's instructions × how often it runs. A loop counts its real number of turns when it can be worked out (for example <code>li t0, 8 … bnez t0, loop</code>), otherwise the <i>Unknown loops run</i> value; nested loops multiply; a function counts once per call.</li>
+    <li><b>Stalls:</b> cycles the pipeline waits for a value that is not ready yet, with the same latencies the scheduler uses for the target processor. Stalls are counted inside a block; a value produced at the end of one block and used at the top of the next is not charged.</li>
+    <li><b>Branch penalty:</b> 2 cycles each time a branch or jump is taken (a loop's back branch every turn but the last, other branches half the time).</li>
+    <li><b>Fill:</b> 4 cycles before the first instruction finishes in a 5-stage pipeline.</li>
+  </ul>
+  <p>CPI = cycles ÷ executed instructions · time = cycles ÷ clock</p>
+  <p class="muted small">Per block: runs = estimated executions, stalls = cycles one execution waits for operands, cycles = runs × (instructions + stalls); penalties are not included there.</p>
+</template>
+
+<template id="tpl-explain-cpu">
+  <p>The scheduler reorders instructions for the pipeline the code will run on. Only forwarding changes the schedule, so there are two targets.</p>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Target</th><th class="num">ALU</th><th class="num">Load</th><th class="num">Mul</th><th class="num">Div</th></tr></thead>
+    <tbody>
+      <tr><td>With forwarding (<code>fwd</code>)</td><td class="num">1</td><td class="num">2</td><td class="num">3</td><td class="num">20</td></tr>
+      <tr><td>No forwarding (<code>nofwd</code>)</td><td class="num">3</td><td class="num">3</td><td class="num">5</td><td class="num">22</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted small">With forwarding only a load followed by its user stalls (1 cycle). Without forwarding every result goes through the register file first (2 stalls). The cycle estimate uses the same table. The Kites VM used for the equivalence check is a separate choice.</p>
+</template>
+
+<div id="toast-host" class="toast-host" aria-live="polite"></div>
+
+<script src="diff.js"></script>
+<script src="analytics.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

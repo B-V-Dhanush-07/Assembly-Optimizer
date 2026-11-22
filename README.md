@@ -20,6 +20,11 @@ Ready-to-run builds are on the **[Releases page](../../releases/latest)**: no co
 To let the optimizer find Kites, put `kites-cli` next to the optimizer or pass `--kites path/to/kites-cli`.
 To build everything yourself instead, see [Build](#build).
 
+## Website
+
+Prefer a browser? `make web` starts a local website at <http://localhost:8080> where you can paste or upload a `.s`
+file, optimize it, see every change coloured, compare cycles and check equivalence on Kites. See [Website](#website-1).
+
 ## Requirements
 
 | For | You need |
@@ -28,9 +33,17 @@ To build everything yourself instead, see [Build](#build).
 | GUI | `cmake` (3.16+) and Qt 5 or Qt 6 (Widgets) |
 | Linux AppImage of the GUI | `podman` (everything else is downloaded or installed inside the container) |
 | Running the optimized output | A RISC-V toolchain and emulator (see [Assembling and running the output](#assembling-and-running-the-output)) |
-| Equivalence check (`--verify`, `--verify-each`) | The Kites simulator CLI, `kites-cli` (a Linux x86-64 build is in `external/`, see [KITES_CLI.md](docs/KITES_CLI.md)) |
+| Equivalence check (`--verify`, `--verify-each`) | The Kites simulator CLI, `kites-cli`: build it for your machine with `make kites` (Kites is a git submodule in `external/Kites`) (needs `cmake` and Qt 6), or use the Linux x86-64 build in `external/`. See [KITES_CLI.md](docs/KITES_CLI.md) |
+| Website (`make web`) | `python3` (standard library only) and a browser |
 
 ## Build
+
+Clone with the Kites submodule (needed only for `make kites`):
+
+```
+git clone --recursive <this repository>
+git submodule update --init external/Kites    # if you already cloned without --recursive
+```
 
 Run from the project root:
 
@@ -43,6 +56,8 @@ make appimage   # builds the GUI as a Linux AppImage -> dist/*.AppImage (needs p
 make cpus       # lists the target processors (CPU=fwd / CPU=nofwd) and the Kites VMs
 make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=fwd] [VERIFY=1] [CYCLES=1]
 make sched-test # builds and runs the scheduling test (both latency models)
+make kites      # builds kites-cli from external/Kites (submodule) -> dist/kites-cli
+make web [PORT=8080]                 # starts the website on http://localhost:8080
 ```
 
 
@@ -56,7 +71,8 @@ make clean
 
 ```
 ./dist/asmopt-cli <input.s> <output.s> [passes] [--cpu fwd|nofwd] [--cycles] [--verify | --verify-each]
-                  [--kites PATH] [--vm NAME] [--regs ret|all|LIST] [--timeout S]
+                  [--kites PATH] [--vm NAME] [--regs ret|all|LIST] [--timeout S] [--json FILE]
+./dist/asmopt-cli --kites-run <prog.s> [--vm NAME] [--kites PATH] [--timeout S] [--json FILE]
 ./dist/asmopt-cli --cpu list        # the target processors, explained
 ```
 
@@ -74,6 +90,8 @@ make clean
 | `--vm NAME` | Kites processor for `--verify`: `single-cycle` (default), `fwd` (5-stage with forwarding) or `nofwd` (5-stage without forwarding) |
 | `--regs LIST` | Which registers must end with the same value: `ret` = `a0`,`a1` (default), `all` = `x1`..`x31`, or a comma list of ABI / x-names such as `a0,a1,s0,s1` or `x8,x9` |
 | `--timeout S` | Seconds one Kites run may take before it counts as an infinite loop (default 10) |
+| `--json FILE` | Also write every result as JSON: input, output, cycle estimates (with per-block numbers), the Kites report and the per-pass steps. The website uses it; the format is in [web/API.md](web/API.md) |
+| `--kites-run FILE` | Do not optimize: run one program on Kites (prepared the same way as for `--verify`) and print its output and non-zero registers |
 
 With no `passes` argument, the file is rewritten unchanged. This is a quick round-trip check.
 
@@ -198,8 +216,9 @@ The optimizer can check its own result by running the program on the
 is described in [docs/KITES_CLI.md](docs/KITES_CLI.md).
 
 ```
-./dist/asmopt-cli in.s out.s all --verify      --kites external/kites-cli             # final code only
-./dist/asmopt-cli in.s out.s all --verify-each --kites external/kites-cli --vm rv5-h-f  # after every pass
+make kites                                                 # once: builds dist/kites-cli from external/Kites
+./dist/asmopt-cli in.s out.s all --verify                  # final code only (finds dist/kites-cli itself)
+./dist/asmopt-cli in.s out.s all --verify-each --vm fwd    # after every pass, on the 5-stage pipeline
 ```
 
 **What "equivalent" means.** Both programs must assemble and finish on Kites (no runtime error, no
@@ -254,8 +273,29 @@ hung until the time-out. The cause is in the current Kites pipeline code (`src/p
 | `rv5-nh-*` have no hazard detection | An instruction that reads a register written by one of the 2 instructions before it gets the old value. This includes Kites' own `li`/`la` expansions (`lui`→`addiw`, `auipc`→`addi`) | 2 `nop`s after every instruction, and `li`/`la` are expanded by the checker (`la` becomes the absolute address of the `.data` label, laid out the same way as the Kites assembler does) |
 | No print syscalls in the pipelines | Nothing is printed | Program output is not compared on `rv5-*`, only data memory and `a0`/`a1` |
 
-The report adds a note when any of this applies. This is a work-around on our side; the Kites code
-itself is unchanged.
+The report adds a note when any of this applies. This is a work-around on our side.
+
+## Website
+
+`make web` starts a local website (Python 3 standard library, no packages to install) at
+<http://localhost:8080>. It runs the real `dist/asmopt-cli` and `kites-cli`, so its numbers are the same as the CLI's.
+
+```
+make cli                                # the optimizer
+make kites                             # optional: the equivalence check and the Kites runner
+make web                                # or: python3 web/server.py --port 8080 [--kites PATH]
+```
+
+| Page | What it does |
+|------|--------------|
+| **Home** | What the tool does and how to use it (CLI, Makefile, GUI, website) |
+| **Playground** | Paste, upload or pick an example; choose passes, target processor, clock, loop trips and the Kites check; then Optimize. Results tabs: **Changes** (side-by-side, lines coloured removed / changed / moved / added; click a moved line to jump to where it went), **Cycles & time** (before / after and per block, with the method behind an ⓘ button), **Analytics** (tiles and charts: cycle breakdown, instruction mix, changes per pass), **Equivalence** (Kites verdict, register table, per-pass timeline) and **Log** |
+| **Kites runner** | Runs any program on a Kites VM and shows its output and registers |
+| **Docs** | Passes with examples, target processors, the cycle formula, the equivalence check, CLI and Makefile reference |
+| **About** | Course and team |
+
+The server listens on `127.0.0.1` only: it runs programs on your machine. Each request works in its
+own temporary folder. The API is described in [web/API.md](web/API.md).
 
 ## Run the GUI
 
@@ -441,7 +481,10 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `src/` | Core library: parser, basic blocks, CFG, dominance, liveness, optimization passes, assembly writer |
 | `src/PassManager.*` | Runs the passes in order and repeats them until the code stops changing (used by CLI and GUI) |
 | `src/EquivalenceChecker.*`, `src/StepVerifier.*` | Check the result on the Kites simulator: at the end, or after every pass |
+| `src/JsonReport.*` | Writes the results as JSON (`--json`, used by the website) |
 | `external/kites-cli` | The Kites simulator CLI used by the equivalence check (Linux x86-64) |
+| `external/Kites` | The Kites sources as a git submodule (pinned to one commit), used by `make kites` and the release build |
+| `web/` | The website: `server.py` (API + static files), `static/` (pages), `API.md` |
 | `src/AssemblyLines/` | Line and instruction classes (one per RISC-V instruction format) |
 | `src/Assm2Execfile/` | Script to assemble, link and run the output |
 | `gui/` | Qt GUI |
@@ -458,7 +501,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | File | What it does |
 |------|--------------|
 | `main.cpp` | Command-line entry point. Reads the arguments, turns the pass list into a set (`all` expands to every pass except `schedx`) and hands over to the pass manager. |
-| `Makefile` | Builds the CLI (`make cli`), the GUI (`make gui`), the Linux AppImage (`make appimage`) and the test programs (`make tests`), and cleans up (`make clean`). |
+| `Makefile` | Builds the CLI (`make cli`), the GUI (`make gui`), the Linux AppImage (`make appimage`), `kites-cli` (`make kites`) and the test programs (`make tests`), starts the website (`make web`), and cleans up (`make clean`). |
 | `CMakeLists.txt` | Builds the Qt GUI. It compiles everything in `src/` into a library and links the GUI to it. |
 | `.gitignore` | Files git should skip (zips, `private/`, `build/`, `.vscode/`, `*.AppImage`, `packaging/tools/`). |
 

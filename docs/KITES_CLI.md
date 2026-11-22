@@ -2,7 +2,7 @@
 
 The optimizer checks its output by running the original and the optimized program on the
 [Kites](https://github.com/hghit-harshit/Kites) RISC-V simulator and comparing the results
-(`--verify`, `--verify-each`, the GUI's **Evaluate**). It uses the headless command-line build of Kites,
+(`--verify`, `--verify-each`, the GUI's **Evaluate**, the website's **Equivalence** tab). It uses the headless command-line build of Kites,
 `kites-cli`.
 
 ## Getting kites-cli
@@ -18,7 +18,18 @@ libraries it needs packed in, so nothing else has to be installed:
 
 `external/kites-cli` in this repository is a Linux x86-64 build too, but it needs Qt 6.11 installed.
 
-**Or build it yourself** from the Kites sources (needs `cmake` and Qt 6.9.2 or newer):
+**Or build it yourself** from the Kites sources (needs `cmake` and Qt 6.9.2 or newer). Kites is a git submodule
+of this repository in `external/Kites`, so the quickest way is:
+
+```
+git submodule update --init external/Kites   # once: fetch the Kites sources
+make kites                                   # -> dist/kites-cli
+```
+
+To build from a Kites folder somewhere else: `make kites KITES_SRC=path/to/Kites`.
+
+`make kites` builds only `kites_cli`, without the GUI, into `build/kites` (the Kites folder is not changed).
+By hand, it is:
 
 ```
 git clone https://github.com/hghit-harshit/Kites
@@ -26,9 +37,7 @@ cmake -S Kites -B Kites/build-cli -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build Kites/build-cli --target kites_cli -j
 ```
 
-`DISABLE_GUI=ON` builds it without the GUI, so it runs without a display. The release builds also clear the
-breakpoints the CLI sets after loading a program (`manager.setBreakpoints({});` after `manager.loadProgram(program);`
-in `cli/main.cpp`); without that, runs on the 5-stage VMs pause at the end of the program and never finish.
+`DISABLE_GUI=ON` builds it without the GUI, so it runs without a display.
 
 ## Where the optimizer looks for it
 
@@ -42,6 +51,7 @@ in `cli/main.cpp`); without that, runs on the 5-stage VMs pause at the end of th
 
 ```
 kites-cli prog.s --vm rv5-h-f --mem-dump 0x10000000 4
+./dist/asmopt-cli --kites-run prog.s --vm fwd          # same, prepared like --verify does, readable output
 ```
 
 | `--vm` (Kites name) | Name in the optimizer | Pipeline |

@@ -1,0 +1,3 @@
+[submodule "external/Kites"]
+	path = external/Kites
+	url = https://github.com/hghit-harshit/Kites

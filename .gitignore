@@ -7,3 +7,5 @@ build/
 vm_state/
 *.app/
 .DS*
+__pycache__/
+dist/kites-cli

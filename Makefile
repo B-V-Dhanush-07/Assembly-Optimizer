@@ -11,6 +11,10 @@
 #   make run IN=prog.s [OUT=out.s] [PASSES=all] [CPU=fwd] [VERIFY=1] [CYCLES=1]
 #                   optimize one file for one processor (VERIFY=1: also check it on Kites,
 #                   CYCLES=1: print the cycle / time estimate before and after)
+#   make kites [KITES_SRC=path/to/Kites]
+#                   build the Kites simulator CLI from its sources, headless (no GUI), for this
+#                   machine -> dist/kites-cli  (used by VERIFY=1, the GUI and the website)
+#   make web [PORT=8080]  start the website (needs python3): http://localhost:8080
 #   make clean      delete build/
 
 ifeq ($(origin CXX),default)
@@ -34,7 +38,13 @@ OUT    ?= $(basename $(IN))_opt.s
 PASSES ?= all
 CPU    ?= fwd
 
-.PHONY: all cli gui appimage tests sched-test cpus run clean
+# make kites: where the Kites sources are. Kites is a git submodule in external/Kites:
+#   git submodule update --init external/Kites
+KITES_SRC ?= external/Kites
+# make web
+PORT ?= 8080
+
+.PHONY: all cli gui appimage tests sched-test cpus run kites web clean
 
 all: cli gui appimage
 
@@ -72,6 +82,19 @@ gui:
 	cmake -S . -B build/gui -DCMAKE_BUILD_TYPE=Release
 	cmake --build build/gui -j
 	@echo "Built dist/asmopt-gui"
+
+# Builds only Kites' kites_cli target, with DISABLE_GUI so it runs without a display. The build files
+# go to build/kites; the Kites folder itself is not changed.
+kites:
+	@test -f "$(KITES_SRC)/cli/main.cpp" || { echo "Kites sources not found in '$(KITES_SRC)'. Get them with: git submodule update --init external/Kites  (or: make kites KITES_SRC=path/to/Kites)"; exit 2; }
+	@mkdir -p dist
+	cmake -S "$(KITES_SRC)" -B build/kites -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
+	cmake --build build/kites --target kites_cli -j
+	cp build/kites/kites-cli dist/kites-cli
+	@echo "Built dist/kites-cli"
+
+web: cli
+	python3 web/server.py --port $(PORT)
 
 appimage :
 	./packaging/build-appimage.sh

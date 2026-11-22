@@ -62,6 +62,17 @@ std::string toKitesDialect(const std::string& line) {
         label = code.substr(0, colon + 1);
         code = trim(code.substr(colon + 1));
     }
+    // Kites lists `call` / `tail` but its assembler has no rule for them ("Expected: call
+    // <text label>"), so every program with a function call failed to assemble. Use the
+    // jumps they stand for: call f -> jal ra, f (ra = return address), tail f -> j f.
+    {
+        const size_t space = code.find_first_of(" \t");
+        const std::string op = space == std::string::npos ? code : code.substr(0, space);
+        const std::string target = space == std::string::npos ? "" : trim(code.substr(space));
+        const bool oneTarget = !target.empty() && target.find_first_of(" \t,") == std::string::npos;
+        if (oneTarget && (op == "call" || op == "tail"))
+            return (label.empty() ? "" : label + " ") + "    " + (op == "call" ? "jal  ra, " : "j    ") + target;
+    }
     if (code.empty() || code[0] != '.') return line;            // instruction, label or comment
 
     const size_t space = code.find_first_of(" \t");
