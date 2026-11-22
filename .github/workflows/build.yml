@@ -173,10 +173,10 @@ jobs:
           APP="$GITHUB_WORKSPACE/build/mac/bin/asmopt-gui.app"
           macdeployqt "$APP"
           codesign --force --deep -s - "$APP"
-          mkdir -p stage
-          cp -R "$APP" stage/
-          cp examples/workflow.s stage/
-          ditto -c -k --keepParent stage Assembly_Optimizer-macos.zip
+          mkdir -p Assembly_Optimizer-macos
+          cp -R "$APP" Assembly_Optimizer-macos/
+          cp examples/workflow.s Assembly_Optimizer-macos/
+          ditto -c -k --keepParent Assembly_Optimizer-macos Assembly_Optimizer-macos.zip
 
       - uses: actions/upload-artifact@v4
         with:

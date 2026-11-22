@@ -4,21 +4,60 @@
 
 `asmopt` reads a RISC-V assembly file, optionally optimizes it, and writes the result to a new `.s` file. It comes in two forms: a command-line tool (`asmopt-cli`) and a Qt desktop GUI (`asmopt-gui`) that lets you pick passes and view the changes side by side.
 
-## Download
+## Download and install
 
-Ready-to-run builds are on the **[Releases page](../../releases/latest)**: no compiler or Qt needed.
+No compiler or Qt needed: download two files from the **[Releases page](../../releases/latest)** for your system,
+the **GUI** (the optimizer) and **kites-cli** (the simulator the equivalence check runs on).
 
-| File | What it is |
-|------|------------|
-| `*.AppImage` | The GUI for Linux: `chmod +x` it, then run it |
-| `Assembly_Optimizer-windows.zip` | The GUI for Windows: unzip, run `asmopt-gui.exe` |
-| `Assembly_Optimizer-macos.zip` | The GUI for macOS (Apple silicon): unzip, open `asmopt-gui.app` (right-click, Open the first time) |
-| `kites-cli-linux-x86_64.tar.gz` | The Kites simulator CLI used by the equivalence check, for Linux: run `kites-cli/kites-cli` |
-| `kites-cli-windows.zip` | Kites CLI for Windows: run `kites-cli\kites-cli.exe` |
-| `kites-cli-macos.zip` | Kites CLI for macOS: run `kites-cli.app/Contents/MacOS/kites-cli` |
+| System | GUI | kites-cli |
+|--------|-----|-----------|
+| macOS (Apple silicon, M1 or newer) | `Assembly_Optimizer-macos.zip` | `kites-cli-macos.zip` |
+| Windows (64-bit) | `Assembly_Optimizer-windows.zip` | `kites-cli-windows.zip` |
+| Linux (x86-64) | `*.AppImage` | `kites-cli-linux-x86_64.tar.gz` |
 
-To let the optimizer find Kites, put `kites-cli` next to the optimizer or pass `--kites path/to/kites-cli`.
-To build everything yourself instead, see [Build](#build).
+
+### Linux
+
+1. Make the AppImage runnable and start it:
+   ```
+   chmod +x RISC-V_Assembly_Optimizer*.AppImage
+   ./RISC-V_Assembly_Optimizer*.AppImage
+   ```
+2. Unpack kites-cli: `tar -xzf kites-cli-linux-x86_64.tar.gz` gives the folder `kites-cli` with `kites-cli/kites-cli` inside.
+### Windows
+
+1. Unzip both files (right-click, **Extract All**). You get the folders `Assembly_Optimizer-windows` and `kites-cli`.
+2. Double-click `Assembly_Optimizer-windows\asmopt-gui.exe`. If Windows shows "Windows protected your PC", click
+   **More info**, then **Run anyway**.
+
+### macOS
+
+1. Double-click both zips. You get the folder `Assembly_Optimizer-macos` (with `asmopt-gui.app` inside) and `kites-cli.app`.
+2. The builds are not signed by Apple, so macOS blocks them the first time. Unblock both once in Terminal
+   (adjust the paths if they are not in Downloads):
+   ```
+   xattr -dr com.apple.quarantine ~/Downloads/Assembly_Optimizer-macos/asmopt-gui.app
+   xattr -dr com.apple.quarantine ~/Downloads/kites-cli.app
+   ```
+3. Double-click `asmopt-gui.app` to start the GUI. `kites-cli.app` is a command-line tool: double-clicking it does
+   nothing; the GUI runs it for you (step "Connect Kites" below).
+
+### After installing: connect Kites and run
+
+1. **Connect Kites (once).** In the GUI open **Settings, Settings...** (Ctrl+, / Cmd+,), tab **Kites simulator**, and set the path to
+   - Linux: `.../kites-cli/kites-cli`
+   - Windows: `...\kites-cli\kites-cli.exe`
+   - macOS: `.../kites-cli.app/Contents/MacOS/kites-cli`
+
+   The tab shows whether it was found. (Or put kites-cli next to the optimizer: it is then found automatically.)
+2. **Open a program:** **File, Open...** a `.s` file (each download includes `workflow.s` to try).
+3. **Optimize:** tick the passes (or **All**), choose the target processor (with / without forwarding), press **Optimize**.
+   Every changed line is coloured; the bottom tabs show the pass log, cycles and time, and analytics.
+4. **Check it:** press **Evaluate** (left column, or **Run, Evaluate (Kites)**) to run the original and the optimized program on Kites and confirm they behave the same.
+5. **Save** the optimized `.s` with **File, Save output as...**.
+
+From the command line instead: `asmopt-cli in.s out.s all --verify --kites path/to/kites-cli`
+(see [Run the CLI](#run-the-cli)). To build everything yourself, see [Build](#build).
 
 ## Website
 
