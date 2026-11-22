@@ -83,12 +83,17 @@ gui:
 	cmake --build build/gui -j
 	@echo "Built dist/asmopt-gui"
 
-# Builds only Kites' kites_cli target, with DISABLE_GUI so it runs without a display. The build files
-# go to build/kites; the Kites folder itself is not changed.
+# Builds only Kites' kites_cli target, with DISABLE_GUI so it runs without a display. Kites is copied to
+# build/kites-src first (the submodule stays unchanged), and in that copy the CLI clears the breakpoints
+# after loading the program: LoadProgram sets one at the end of the program for the GUI, and the 5-stage
+# VMs would otherwise wait there forever. Skipped when the Kites sources already do it.
 kites:
 	@test -f "$(KITES_SRC)/cli/main.cpp" || { echo "Kites sources not found in '$(KITES_SRC)'. Get them with: git submodule update --init external/Kites  (or: make kites KITES_SRC=path/to/Kites)"; exit 2; }
-	@mkdir -p dist
-	cmake -S "$(KITES_SRC)" -B build/kites -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
+	rm -rf build/kites-src && mkdir -p build/kites-src dist
+	tar -C "$(KITES_SRC)" --exclude=./build --exclude=./.git -cf - . | tar -C build/kites-src -xf -
+	@grep -q 'setBreakpoints({})' build/kites-src/cli/main.cpp || perl -0pi -e 's/(manager\.setStepDelay\(0\);\s*manager\.loadProgram\(program\);\r?\n)/$$1    manager.setBreakpoints({});\n/' build/kites-src/cli/main.cpp
+	@grep -q 'setBreakpoints({})' build/kites-src/cli/main.cpp || { echo "could not add setBreakpoints({}) to build/kites-src/cli/main.cpp"; exit 2; }
+	cmake -S build/kites-src -B build/kites -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
 	cmake --build build/kites --target kites_cli -j
 	cp build/kites/kites-cli dist/kites-cli
 	@echo "Built dist/kites-cli"

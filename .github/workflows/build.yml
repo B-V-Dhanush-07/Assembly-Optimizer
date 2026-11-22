@@ -219,10 +219,31 @@ jobs:
           git -C external/Kites log -1 --format='Building Kites at %h (%cd): %s'
 
       - name: Install Qt
+        if: runner.os != 'Windows'
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.9.*'     # Kites needs Qt 6.9.2 or newer
           cache: true
+
+      # Kites uses GCC/Clang built-ins (__builtin_add_overflow, __int128) that MSVC does not have,
+      # so on Windows it is built the way its developers build it: Qt for MinGW + MinGW 13.1.
+      - name: Install Qt and MinGW (Windows)
+        if: runner.os == 'Windows'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.*'
+          arch: win64_mingw
+          tools: 'tools_mingw1310'
+          cache: true
+
+      - name: Put MinGW on the PATH (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          tools="$(cygpath -u "${IQTA_TOOLS:-$QT_ROOT_DIR/../../Tools}")"
+          mingw_bin="$(find "$tools" -maxdepth 3 -type d -path '*mingw1310*/bin' | head -1)"
+          test -n "$mingw_bin" || { echo "MinGW not found under $tools"; ls "$tools" || true; exit 1; }
+          cygpath -w "$mingw_bin" >> "$GITHUB_PATH"
+          "$mingw_bin/g++" --version | head -1
 
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
@@ -230,9 +251,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake patchelf libgl1-mesa-dev libxkbcommon-x11-0
 
+      # The Kites CLI loads the program and runs it, but LoadProgram also sets a breakpoint at the end of
+      # the program (for the GUI); the 5-stage VMs stop there and wait for a Resume that never comes.
+      # Clear the breakpoints in batch mode, unless the pinned Kites already does. \r?\n: on Windows the
+      # sources are checked out with CRLF line endings.
+      - name: Let the 5-stage VMs finish in the CLI
+        run: |
+          f=external/Kites/cli/main.cpp
+          if ! grep -q 'setBreakpoints({})' "$f"; then
+            perl -0pi -e 's/(manager\.setStepDelay\(0\);\s*manager\.loadProgram\(program\);\r?\n)/$1    manager.setBreakpoints({});\n/' "$f"
+          fi
+          grep -n 'setBreakpoints({})' "$f"
+
       - name: Build kites-cli (no GUI)
         run: |
-          cmake -S external/Kites -B kites-build -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
+          gen=""
+          [ "$RUNNER_OS" = Windows ] && gen='-G "MinGW Makefiles"'
+          eval cmake -S external/Kites -B kites-build $gen -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build kites-build --config Release --target kites_cli -j 4
 
       - name: Package (Linux)
@@ -269,7 +304,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           mkdir kites-cli
-          cp kites-build/Release/kites-cli.exe kites-cli/
+          cp "$(find kites-build -name kites-cli.exe | head -1)" kites-cli/
           windeployqt --release --no-translations --compiler-runtime kites-cli/kites-cli.exe
           7z a ${{ matrix.package }} kites-cli
 
@@ -282,9 +317,12 @@ jobs:
             macOS)   rm -rf t && mkdir t && ditto -x -k ${{ matrix.package }} t && exe=t/kites-cli.app/Contents/MacOS/kites-cli ;;
             Windows) rm -rf t && 7z x -ot ${{ matrix.package }} > /dev/null && exe=t/kites-cli/kites-cli.exe ;;
           esac
-          for vm in rvss rv5-h-f; do
-            perl -e 'alarm 60; exec @ARGV' "$exe" smoke.s --vm $vm | tee run.log
-            grep -q "Run completed" run.log
+          if command -v timeout > /dev/null; then limit="timeout 60"; else limit="perl -e 'alarm 60; exec @ARGV'"; fi
+          for vm in rvss rv5-h-f rv5-h-nf; do
+            echo "== $vm"
+            eval "$limit" '"$exe"' smoke.s --vm $vm > run.log 2>&1 || { tail -20 run.log; echo "kites-cli failed or hung on $vm"; exit 1; }
+            grep -q "Run completed" run.log || { tail -20 run.log; exit 1; }
+            echo "ok"
           done
 
       - uses: actions/upload-artifact@v4

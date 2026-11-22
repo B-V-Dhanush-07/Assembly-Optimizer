@@ -28,8 +28,10 @@ make kites                                   # -> dist/kites-cli
 
 To build from a Kites folder somewhere else: `make kites KITES_SRC=path/to/Kites`.
 
-`make kites` builds only `kites_cli`, without the GUI, into `build/kites` (the Kites folder is not changed).
-By hand, it is:
+`make kites` copies Kites to `build/kites-src` (the submodule is not changed) and builds only `kites_cli`, without
+the GUI. In that copy it also adds `manager.setBreakpoints({});` after the CLI loads the program: the Kites
+version pinned here sets a breakpoint at the end of the program for its GUI, and without that line the 5-stage
+VMs stop there and never finish. The release builds do the same. By hand, it is:
 
 ```
 git clone https://github.com/hghit-harshit/Kites
@@ -37,7 +39,8 @@ cmake -S Kites -B Kites/build-cli -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build Kites/build-cli --target kites_cli -j
 ```
 
-`DISABLE_GUI=ON` builds it without the GUI, so it runs without a display.
+`DISABLE_GUI=ON` builds it without the GUI, so it runs without a display. On Windows, use Qt for **MinGW**
+(and its MinGW 13.1 compiler): Kites uses GCC built-ins that Microsoft's compiler does not have.
 
 ## Where the optimizer looks for it
 
