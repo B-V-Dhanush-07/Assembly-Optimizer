@@ -1,7 +1,8 @@
 # Runs on GitHub's servers.
 #   every push / pull request : build the command-line tool and the GUI, run a quick check
-#   tag like v1.0             : also build the Linux AppImage, a Windows zip and a macOS zip,
-#                               and attach all three to one GitHub Release
+#   tag like v1.0             : also build the Linux AppImage, a Windows zip and a macOS zip of the GUI,
+#                               plus kites-cli (the Kites simulator CLI used by --verify) for Linux,
+#                               Windows and macOS, and attach all six to one GitHub Release
 #   "Run workflow" button     : build the three packages on demand (Actions tab), no release
 name: asmopt build and release
 
@@ -182,10 +183,123 @@ jobs:
           name: Assembly_Optimizer-macos
           path: Assembly_Optimizer-macos.zip
 
+  # kites-cli: the Kites simulator CLI that --verify / --verify-each run the programs on.
+  # Built from the official Kites sources (https://github.com/hghit-harshit/Kites) without its GUI,
+  # with the Qt libraries it needs packed next to it, so it runs on a machine without Qt.
+  kites-cli:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            package: kites-cli-linux-x86_64.tar.gz
+          - os: macos-latest
+            package: kites-cli-macos.zip
+          - os: windows-latest
+            package: kites-cli-windows.zip
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the Kites sources
+        uses: actions/checkout@v4
+        with:
+          repository: hghit-harshit/Kites
+          path: kites-src
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.*'     # Kites needs Qt 6.9.2 or newer
+          cache: true
+
+      - name: Install build tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake patchelf libgl1-mesa-dev libxkbcommon-x11-0
+
+      # In batch mode the CLI loads the program and runs it; LoadProgram also sets a breakpoint at
+      # the end of the program (for the GUI), and the 5-stage VMs pause there forever when no GUI
+      # resumes them. Clear the breakpoints after loading, unless the sources already do.
+      - name: Make the 5-stage VMs finish in the CLI
+        run: |
+          if ! grep -q 'setBreakpoints({})' kites-src/cli/main.cpp; then
+            perl -0pi -e 's/(manager\.setStepDelay\(0\);\s*\n\s*manager\.loadProgram\(program\);\n)/$1    manager.setBreakpoints({});\n/' kites-src/cli/main.cpp
+          fi
+          grep -n 'setBreakpoints' kites-src/cli/main.cpp
+
+      - name: Build kites-cli (no GUI)
+        run: |
+          cmake -S kites-src -B kites-build -DDISABLE_GUI=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build kites-build --config Release --target kites_cli -j 4
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p kites-cli/lib
+          cp kites-build/kites-cli kites-cli/
+          # copy every Qt / ICU library it loads from the Qt install, and look for them in ./lib
+          ldd kites-build/kites-cli | awk '/=> \// {print $3}' | grep -E "$QT_ROOT_DIR|libicu" | xargs -I{} cp -L {} kites-cli/lib/
+          patchelf --set-rpath '$ORIGIN/lib' kites-cli/kites-cli
+          tar -czf ${{ matrix.package }} kites-cli
+
+      # macdeployqt only works on .app bundles, so the CLI is wrapped in one;
+      # run it as kites-cli.app/Contents/MacOS/kites-cli
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p kites-cli.app/Contents/MacOS
+          cp kites-build/kites-cli kites-cli.app/Contents/MacOS/
+          cat > kites-cli.app/Contents/Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>kites-cli</string>
+            <key>CFBundleIdentifier</key><string>io.github.kites.cli</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+          </dict></plist>
+          PLIST
+          macdeployqt kites-cli.app
+          codesign --force --deep -s - kites-cli.app
+          ditto -c -k --keepParent kites-cli.app ${{ matrix.package }}
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir kites-cli
+          cp kites-build/Release/kites-cli.exe kites-cli/
+          windeployqt --release --no-translations --compiler-runtime kites-cli/kites-cli.exe
+          7z a ${{ matrix.package }} kites-cli
+
+      # Run a 3-line program on the single-cycle VM and on a 5-stage VM from the packaged copy.
+      - name: Smoke test
+        run: |
+          printf 'li a0, 5\nli a1, 7\nadd a0, a0, a1\n' > smoke.s
+          case "$RUNNER_OS" in
+            Linux)   rm -rf t && mkdir t && tar -xzf ${{ matrix.package }} -C t && exe=t/kites-cli/kites-cli ;;
+            macOS)   rm -rf t && mkdir t && ditto -x -k ${{ matrix.package }} t && exe=t/kites-cli.app/Contents/MacOS/kites-cli ;;
+            Windows) rm -rf t && 7z x -ot ${{ matrix.package }} > /dev/null && exe=t/kites-cli/kites-cli.exe ;;
+          esac
+          for vm in rvss rv5-h-f; do
+            perl -e 'alarm 60; exec @ARGV' "$exe" smoke.s --vm $vm | tee run.log
+            grep -q "Run completed" run.log
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.package }}
+          path: ${{ matrix.package }}
+
   # GitHub Release
   release:
-    needs: [appimage, windows, macos]
-    if: false #startsWith(github.ref, 'refs/tags/v')
+    needs: [appimage, windows, macos, kites-cli]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     permissions:
       contents: write              # needed to create the Release

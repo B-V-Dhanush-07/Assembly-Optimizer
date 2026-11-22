@@ -4,6 +4,22 @@
 
 `asmopt` reads a RISC-V assembly file, optionally optimizes it, and writes the result to a new `.s` file. It comes in two forms: a command-line tool (`asmopt-cli`) and a Qt desktop GUI (`asmopt-gui`) that lets you pick passes and view the changes side by side.
 
+## Download
+
+Ready-to-run builds are on the **[Releases page](../../releases/latest)**: no compiler or Qt needed.
+
+| File | What it is |
+|------|------------|
+| `*.AppImage` | The GUI for Linux: `chmod +x` it, then run it |
+| `Assembly_Optimizer-windows.zip` | The GUI for Windows: unzip, run `asmopt-gui.exe` |
+| `Assembly_Optimizer-macos.zip` | The GUI for macOS (Apple silicon): unzip, open `asmopt-gui.app` (right-click, Open the first time) |
+| `kites-cli-linux-x86_64.tar.gz` | The Kites simulator CLI used by the equivalence check, for Linux: run `kites-cli/kites-cli` |
+| `kites-cli-windows.zip` | Kites CLI for Windows: run `kites-cli\kites-cli.exe` |
+| `kites-cli-macos.zip` | Kites CLI for macOS: run `kites-cli.app/Contents/MacOS/kites-cli` |
+
+To let the optimizer find Kites, put `kites-cli` next to the optimizer or pass `--kites path/to/kites-cli`.
+To build everything yourself instead, see [Build](#build).
+
 ## Requirements
 
 | For | You need |
