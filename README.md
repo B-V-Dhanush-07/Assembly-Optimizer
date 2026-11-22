@@ -585,7 +585,7 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
-`external/kites-cli` is the Kites simulator and has its own terms.
+`external/kites-cli` is the [Kites simulator](https://github.com/hghit-harshit/Kites)  and has its own terms.
 
 ## Authors
 
