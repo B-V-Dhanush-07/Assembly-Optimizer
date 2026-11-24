@@ -11,6 +11,21 @@ The project provides:
 - **Correctness checking:** optional execution-based equivalence checks through the Kites simulator.
 - **Performance estimates:** a pipeline-aware estimate of instruction count, stalls, cycles, CPI, and execution time.
 
+## Download and run the desktop GUI
+
+A prebuilt Linux AppImage is published on the project's **[GitHub Releases page](../../releases/latest)**. You do not need to install Qt or build the GUI yourself.
+
+1. Open the [latest release](../../releases/latest).
+2. Download the `RISC-V_Assembly_Optimizer-x86_64.AppImage` file from the release assets.
+3. Open a terminal in the download directory and run:
+
+   ```bash
+   chmod +x RISC-V_Assembly_Optimizer-x86_64.AppImage
+   ./RISC-V_Assembly_Optimizer-x86_64.AppImage [file.s]
+   ```
+
+The optional `file.s` argument opens an assembly file when the GUI starts. For building the CLI, GUI, or AppImage from source, see [Install.md](Install.md).
+
 ## Documentation
 
 | Document | What it covers |
@@ -97,21 +112,6 @@ The Qt GUI lets you load assembly, select optimization passes and a target proce
   <img src="./docs/images/gui-cycles.png" alt="Cycles and time estimate" width="48%">
 </p>
 <p align="center"><em>Analytics tab (left) and Cycles &amp; time tab (right)</em></p>
-
-## Download and run the desktop GUI
-
-A prebuilt Linux AppImage is published on the project's **[GitHub Releases page](../../releases/latest)**. You do not need to install Qt or build the GUI yourself.
-
-1. Open the [latest release](../../releases/latest).
-2. Download the `RISC-V_Assembly_Optimizer-x86_64.AppImage` file from the release assets.
-3. Open a terminal in the download directory and run:
-
-   ```bash
-   chmod +x RISC-V_Assembly_Optimizer-x86_64.AppImage
-   ./RISC-V_Assembly_Optimizer-x86_64.AppImage [file.s]
-   ```
-
-The optional `file.s` argument opens an assembly file when the GUI starts. For building the CLI, GUI, or AppImage from source, see [Install.md](Install.md).
 
 ## Examples
 
