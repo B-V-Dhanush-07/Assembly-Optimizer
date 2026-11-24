@@ -1,0 +1,9 @@
+.git
+build
+dist
+external/kites-cli
+gui
+docs
+references
+packaging
+*.pdf
