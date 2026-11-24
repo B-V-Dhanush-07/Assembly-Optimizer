@@ -142,5 +142,5 @@ This project is licensed under the MIT License; see [LICENSE](LICENSE). The bund
 
 ## Authors
 
-- B.V. Dhanush
-- V Madhu Srujan Sarvajith
+- [B.V.Dhanush](https://github.com/B-V-Dhanush-07)
+- [V Madhu Srujan Sarvajith](https://github.com/vmss2727)
