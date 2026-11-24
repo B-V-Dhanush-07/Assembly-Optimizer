@@ -18,7 +18,18 @@ The project provides:
 | [Codebase and Implementation](CODEBASE.md) | Internal architecture, assembly representation, CFG/EBB construction, analyses, optimization algorithms, and important source files |
 | [Contributing](CONTRIBUTING.md) | Development workflow, tests, coding conventions, and pull requests |
 | [Kites CLI](docs/KITES_CLI.md) | Using the simulator used by the equivalence checker |
-| [Online documentation](https://asmopt.onrender.com/#/docs) | Browser-based project documentation |
+| [Web app — Home](https://asmopt.onrender.com/) | Use the hosted, browser-based version of the optimizer to submit RISC-V assembly and optimize it remotely; no local build is needed |
+| [Web app documentation](https://asmopt.onrender.com/#/docs) | Documentation for the project and its features |
+
+## Web application
+
+The project is also available as a hosted web application:
+
+**[Open the ASMOPT Web App](https://asmopt.onrender.com/)**
+
+The website is the browser-based version of the desktop optimizer. It lets you use the optimizer remotely: open the site, provide your RISC-V assembly code, choose the optimization options available in the interface, and run the optimization without building or installing the application on your own machine. You can use it as a convenient way to try the optimizer from a browser.
+
+The web application complements the local CLI and desktop GUI; it is not merely a page containing documentation. For information about the project, see the [online documentation](https://asmopt.onrender.com/#/docs).
 
 ## Core implementation ideas
 

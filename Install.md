@@ -2,6 +2,23 @@
 
 This guide covers building and running the RISC-V Assembly Optimizer (`asmopt`) from the repository root.
 
+## Use the hosted web application (no local installation)
+
+You can use ASMOPT directly in your browser through the hosted website:
+
+**[https://asmopt.onrender.com/](https://asmopt.onrender.com/)**
+
+This is the web version of the optimizer, not just the documentation site. It runs remotely, so you do not need to install a C++ compiler, Qt, or the command-line application to try it.
+
+1. Open the [ASMOPT Web App](https://asmopt.onrender.com/).
+2. Provide or load the RISC-V assembly program in the website's editor.
+3. Choose the optimization options provided by the web interface.
+4. Run the optimization and inspect the resulting assembly in the browser.
+
+For project and feature documentation, visit the [online documentation](https://asmopt.onrender.com/#/docs).
+
+Use the local installation instructions below when you want to build or run the CLI/desktop application on your own machine.
+
 ## 1. Requirements
 
 | Task | Requirements |

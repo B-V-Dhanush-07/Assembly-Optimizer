@@ -2,6 +2,16 @@
 
 This document describes how `asmopt` represents a RISC-V assembly program, analyzes its control flow, applies optimizations, and writes the result. Paths and behavior below follow the repository's documented source layout.
 
+## Web application
+
+ASMOPT also has a remotely hosted browser application:
+
+**[Open the web application](https://asmopt.onrender.com/)**
+
+The website provides a browser-based way to use the optimizer without compiling or installing the local CLI or desktop GUI. A user supplies RISC-V assembly, selects the optimization options exposed by the web interface, and requests optimization remotely. The hosted application is therefore another user-facing entry point to the project, alongside `main.cpp` (CLI) and the Qt GUI.
+
+The public site is available at the home URL above. The separate [online documentation](https://asmopt.onrender.com/#/docs) explains the project and its usage. This document describes the repository's local C++ implementation; it does not assume a particular web frontend framework or deployment architecture.
+
 ## 1. High-level architecture
 
 The project separates the command-line and GUI front ends from the optimizer core:
