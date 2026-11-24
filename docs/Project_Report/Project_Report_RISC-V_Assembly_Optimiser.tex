@@ -1,0 +1,252 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{lastpage}
+\usepackage{float}
+\usepackage{amsmath,booktabs,array,longtable,enumitem,hyperref,xcolor,titlesec,fancyhdr,tabularx}
+\usepackage[T1]{fontenc}
+\usepackage{tikz,multicol,graphicx}
+\usetikzlibrary{arrows.meta,calc}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\usepackage[all]{hypcap}
+\setlist{itemsep=2pt,topsep=3pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\lhead{RISC-V Assembly Optimiser}
+\rhead{Final Report}
+\cfoot{}
+\rfoot{Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\footrulewidth}{0.4pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries RISC-V Assembly Optimiser}\\[6pt]
+{\large \textbf{Project Report}\\[10pt]
+24 November 2026\\[6pt]
+\textbf{Course:} CS2323 -- Computer Architecture \\ [8pt]
+\begin{tabular}{ll}
+\toprule
+\textbf{Team member} & \textbf{Roll No.}\\
+\midrule
+B V Dhanush & CS25BTECH11008\\
+Madhu Srujan Sarvajith V & CS25BTECH11064\\
+\bottomrule
+\end{tabular}\\[6pt]
+\end{center}
+
+\tableofcontents
+
+\newpage
+
+\section{Motivation}
+Compilers optimise before they emit assembly, but hand-written assembly, assembly produced by simple code generators, and student code are often left with constants that could be folded, copies, repeated expressions, dead instructions, loop-invariant work and avoidable pipeline stalls. Our tool, \texttt{asmopt}, reads a RISC-V assembly file, applies classic optimisations directly at the assembly level, and writes a new assembly file that must behave exactly like the input. It also checks that claim by running both programs on the Kites RISC-V simulator.
+
+\section{Design and Architecture}
+The optimiser is written in C++17 as small modules that each do one job (\autoref{fig:flow}).
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[box/.style={draw,rounded corners,align=center,minimum height=1cm,minimum width=2.1cm,font=\small},arr/.style={-{Stealth},thick}]
+\node[box] (a) at (0,0) {\texttt{input.s}};
+\node[box] (b) at (2.6,0) {Parser};
+\node[box] (c) at (5.2,0) {Basic blocks\\+ CFG};
+\node[box] (d) at (7.8,0) {EBBs, DFS,\\dominators,\\liveness, loops};
+\node[box] (e) at (10.6,0) {Passes\\(PassManager)};
+\node[box] (f) at (13.2,0) {Assembly\\writer};
+\node[box] (g) at (15.6,0) {\texttt{output.s}};
+\node[box] (h) at (13.2,-2) {Kites check\\(optional)};
+\foreach \x/\y in {a/b,b/c,c/d,d/e,e/f,f/g} \draw[arr] (\x) -- (\y);
+\draw[arr] (f) -- (h);
+\draw[arr] (e.north) -- ++(0,0.6) -| node[pos=0.25,above,font=\small]{repeat until no change} (b.north);
+\end{tikzpicture}}
+\caption{Flow of the optimiser}
+\label{fig:flow}
+\end{figure}
+\begin{itemize}
+\item \textbf{Parser} (\texttt{Parser.*}): classifies every line as comment, directive, label or instruction; one class per instruction format (R, I, S, B, U, J, M, A, F, compressed, pseudo) reports destination and source registers in normalised ABI form, and the register naming style of the input is kept for output.
+\item \textbf{Program structure}: basic blocks (\texttt{BasicBlockBuilder}), control-flow graph with jump/branch/ call/fall-through edges and entry \texttt{\_start}, else \texttt{main}, else the first block (\texttt{ControlFlowGraph}), extended basic blocks (\texttt{ExtendedBasicBlockBuilder}).
+\item \textbf{Analyses}: depth-first search and reverse post-order, iterative dominators, natural-loop detection from back edges, and liveness with an explicit function-exit boundary (return and callee-saved registers live) and implicit argument reads for calls and \texttt{ecall}.
+\item \textbf{Assembly writer} (\texttt{AssemblyWriter}): emits instructions from the CFG and restores comments, directives and data labels in place.
+\item \textbf{Front ends}: a CLI (\texttt{main.cpp}) and a Qt GUI (\texttt{gui/}) share the same core library.
+\end{itemize}
+
+\section{Optimisation Passes}
+Each pass has a short CLI name. \texttt{all} runs every pass except \texttt{schedx}, in the order below.
+
+\begin{longtable}{L{1.4cm} L{4.2cm} L{4.6cm} L{4.6cm}}
+\toprule
+\textbf{Name} & \textbf{Pass} & \textbf{Before} & \textbf{After}\\
+\midrule
+\endhead
+\texttt{unreach} & Unreachable-code removal: delete blocks not reachable from the entry & \texttt{j end}; \texttt{dead: li a0, 1} (no edge into \texttt{dead}) & block \texttt{dead} removed\\
+\texttt{cpf} & Constant propagation and folding over EBBs & \texttt{li t0, 5}; \texttt{li t1, 10}; \texttt{add t2, t0, t1} & \texttt{li t2, 15}\\
+\texttt{cp} & Copy propagation & \texttt{mv t1, t0}; \texttt{add t2, t1, t1} & \texttt{add t2, t0, t0}\\
+\texttt{ecs} & Common-subexpression elimination by value numbering & \texttt{add a2, t0, t1}; \texttt{add a3, t1, t0} & second becomes \texttt{mv a3, a2}\\
+\texttt{po} & Peephole: no-ops, self copies, redundant copy pairs, repeated computations, redundant reloads & \texttt{addi t0, t0, 0}; \texttt{mv t1, t1} & removed\\
+\texttt{dce} & Dead-code elimination using liveness & \texttt{li t3, 7} with \texttt{t3} never read & removed\\
+\texttt{licm} & Loop-invariant code motion into a pre-header & \texttt{mul s3, a4, a5} inside the loop & hoisted above the loop\\
+\texttt{lu} & Loop unrolling: full for small fixed trip counts, partial otherwise & 4-iteration loop of \texttt{add s0, s0, s3} & four straight-line \texttt{add}s\\
+\texttt{sched} & List scheduling inside each block, critical-path priority & \texttt{lw a0, 0(s2)}; \texttt{add a1, a0, a0} & independent instruction moved between them\\
+\bottomrule
+\end{longtable}
+
+\section{Pass Manager}
+\texttt{PassManager} runs the chosen passes in the fixed order above and then repeats the whole sequence on the new code, because one round often exposes work for the next (folding a constant can make a copy dead). It stops when a round produces the same code as before, when it revisits an earlier state (oscillation), or after 10 rounds. Rounds alternate between two scratch files. An optional \texttt{afterPass} hook makes it run every pass as its own parse--pass--write step and call the hook after each pass that changed the code; this is used for per-pass verification.
+
+\section{GUI and Packaging}
+The Qt (5 or 6) GUI shows the input and output side by side with changed lines highlighted, lets the user tick passes, shows the pass log and the instruction count before and after, and has an \emph{Evaluate} box that runs the Kites equivalence check (final code only, or after every pass) in a background thread. The GUI is built with CMake; a script builds it as a Linux AppImage inside an Ubuntu 22.04 container (\texttt{packaging/}), and a GitHub Actions workflow builds, smoke-tests and publishes it.
+
+\section{Verification}
+\subsection{Unit test drivers}
+\texttt{tests/} has one folder per module (parser, basic blocks, CFG, DFS, dominators, EBBs, unreachable code, liveness, natural loops, DCE, constant propagation, copy propagation, CSE, peephole). Each has an assembly input, a C++ driver, and the recorded output; most also have a README and screenshots. They are built with \texttt{make tests}.
+
+\subsection{Equivalence checking with Kites}
+\texttt{asmopt-cli in.s out.s all --verify} runs the input and the output on \texttt{kites-cli} and requires: both assemble and finish (10~s time-out), the same program output, the same data memory (1~KB from \texttt{0x10000000}) and the same \texttt{a0}/\texttt{a1}. Other register differences are reported as notes, since dead registers may legitimately change. Each program is run from a private copy with a start-up stub (stack pointer, call to \texttt{main}, exit) and Kites-dialect fixes (renamed \texttt{.L} labels, dropped or renamed directives); both copies get identical changes.
+
+\textbf{Per-pass checking.} \texttt{--verify-each} runs the original once, then checks the code after every pass that changed it in every round. It stops at the first pass that breaks equivalence, names the pass and round, and saves that code as \texttt{out.s.broken-<pass>-r<N>.s}.
+
+
+% \section{Results}
+% % TODO(team): fill in measured results (instruction counts before/after, Kites cycle counts per VM, verification outcomes on Linux with the real kites-cli). Do not report numbers that were not measured.
+% \begin{tabular}{lll}
+% \toprule
+% \textbf{Program} & \textbf{Instructions before $\rightarrow$ after} & \textbf{Equivalence (VM)}\\
+% \midrule
+% \texttt{examples/workflow.s} & \textit{[to fill]} & \textit{[to fill]}\\
+% \texttt{examples/input/input1.s} & \textit{[to fill]} & \textit{[to fill]}\\
+% \bottomrule
+% \end{tabular}
+
+\section{Work Done}
+\textbf{As planned:} parser, CFG, EBBs, dominators, liveness, every planned pass (including loop unrolling, the stretch goal), instruction scheduling, the assembly writer, the CLI driver, the GUI,equivalence checking and cycle counter estimation.\\
+All the work as planned was completed perfectly and did some extra work apart from the planned work.\\
+\textbf{Extra work apart from mentioned work in scope document:}
+\begin{itemize}
+\item Register-name normalisation and naming-style detection were added (needed for correct liveness).
+\item The pass manager repeats passes to a fixed point instead of running each pass once.
+\item Equivalence checking uses the Kites simulator instead of a self-written checker, with work-arounds for its pipelined VMs.
+\item \texttt AppImage packaging were added beyond the plan.
+
+\end{itemize}
+\section{Limitations}
+\begin{itemize}
+\item Cycles are estimated statically: unknown loops are assumed to run 10 times, other branches to be taken half the time
+\item F-type instructions are not optimized, and their latencies are not modelled: they are scheduled like ALU work
+\item Programs that read input, or use instructions Kites cannot assemble, cannot be checked; 
+
+\end{itemize}
+
+\section{Learnings}
+\begin{itemize}
+    \item Optimization techniques: constant folding, copy propagation, CSE, dead code, loop-invariant motion, unrolling, list scheduling
+    \item New tools: got familiar with Qt (the GUI) and modern C++.
+\end{itemize}
+
+\section{Future Scope}
+\begin{itemize}
+\item A richer GUI: CFG/EBB pictures and per-instruction stall display.
+\item Optimize F-type instructions and model their latencies in the scheduler
+\item Our own equivalence checker instead of Kites, which also counts the real cycles while the program runs
+\item A web page and an API endpoint, so anyone can paste assembly, optimize it and check it on Kites from a browser or another tool
+
+\end{itemize}
+\section{GUI Images}
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[height=0.23\textheight, keepaspectratio]{gui-main.png}
+    \caption{Editor, pass panel and diff view}
+    \label{fig:gui-main}
+
+    \vspace{0.4em}
+
+    \includegraphics[height=0.23\textheight, keepaspectratio]{gui-analytics.png}
+    \caption{Analytics tab}
+    \label{fig:gui-analytics}
+
+    \vspace{0.4em}
+
+    \includegraphics[height=0.23\textheight, keepaspectratio]{gui-cycles.png}
+    \caption{Cycles and time tab}
+    \label{fig:gui-cycles}
+\end{figure}
+
+
+
+\section{Presentation Feedback}
+\begin{longtable}{L{6cm} L{2.4cm} L{6cm}}
+\toprule
+\textbf{Feedback received} & \textbf{Incorporated?} & \textbf{How / why not}\\
+\midrule
+\endhead
+
+The optimizer removes instructions that do not perform useful work, such as
+\texttt{addi x1, x1, 0}. Provide an option to preserve such instructions when
+required.
+&
+No
+&
+We plan to introduce a volatile/preservation option that prevents the optimizer
+from removing instructions explicitly marked for preservation. This allows users
+to retain otherwise redundant instructions when debugging or when instruction
+preservation is required.
+\\
+\addlinespace[8pt]
+
+The dead-code elimination pass may incorrectly remove function calls whose
+definitions are located in other source files.
+&
+No
+&
+This issue arises because the optimizer may not have information about functions
+defined in separately compiled files. Such calls should be treated as external
+references and conservatively preserved unless whole-program or linker
+information confirms that they are unused. Linker-aware analysis can be
+considered as a future improvement.
+\\
+\addlinespace[8pt]
+
+Consider supporting volatile operations so that the optimizer does not remove
+or reorder operations whose execution must be preserved.
+&
+No
+&
+Volatile operations need to be explicitly identified and protected from
+optimizations such as dead-code elimination and instruction reordering. Support
+for handling these operations consistently across optimization passes is an
+area for further improvement.
+\\
+\addlinespace[8pt]
+
+Explain whether register renaming is implemented and how it could be incorporated
+into the optimizer.
+&
+No
+&
+Register renaming is not currently implemented. It could be explored as a
+future optimization to reduce false dependencies between instructions and
+potentially improve instruction-level parallelism. A renaming mechanism would
+need to preserve data dependencies and the program's observable behaviour.
+\\
+\addlinespace[8pt]
+
+\bottomrule
+\end{longtable}
+
+\section{Running the Code}
+See \texttt{README.md} in the submission for full instructions. In short: \texttt{make} builds \texttt{dist/asmopt-cli}; \texttt{make gui} builds the GUI; \texttt{make tests} builds the test drivers; \texttt{./dist/asmopt-cli in.s out.s all --verify-each} optimises and checks.
+
+\section{Use of LLM Tools}
+LLM was used for:
+ \begin{itemize}
+     \item Refining and debugging the passes implementation
+     \item Generating random tests
+     \item Improving the gui
+     \item Typeset the reports and presentation
+ \end{itemize}
+
+
+\end{document}

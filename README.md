@@ -530,7 +530,7 @@ the branch does not read it, and it fits into an idle pipeline slot so the other
 | `packaging/` | Scripts and files to build the GUI as a Linux AppImage |
 | `.github/workflows/` | GitHub Actions workflow that builds, tests and publishes releases |
 | `examples/` | Sample input and output |
-| `docs/` | Project scope document |
+| `docs/` | Project Documents and Kites_cli readme |
 | `dist/` | Built programs |
 
 ## What each file does
@@ -667,7 +667,7 @@ One class per RISC-V instruction format, each with a `.h` and a `.cpp`.
 | Folder | What it holds |
 |--------|---------------|
 | `examples/input/`, `examples/output/` | A sample program and an example of its optimized result. |
-| `docs/` | The project scope document, the implementation report, and [KITES_CLI.md](docs/KITES_CLI.md) (how to use `kites-cli`). |
+| `docs/` | The project scope document, the implementation report, project report, and [KITES_CLI.md](docs/KITES_CLI.md) (how to use `kites-cli`). |
 | `external/` | `kites-cli`, the simulator used by the equivalence check. |
 | `dist/` | The built programs (`asmopt-cli`, `asmopt-gui`) and the AppImage. |
 
