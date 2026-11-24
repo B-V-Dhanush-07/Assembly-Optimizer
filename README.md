@@ -2,6 +2,7 @@
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 
+
 `asmopt` is a C++20 optimizer for RISC-V assembly. It reads a `.s` file, builds a control-flow representation, applies selected optimization passes, and writes the transformed assembly to another file.
 
 The project provides:
@@ -97,6 +98,21 @@ The Qt GUI lets you load assembly, select optimization passes and a target proce
 </p>
 <p align="center"><em>Analytics tab (left) and Cycles &amp; time tab (right)</em></p>
 
+## Download and run the desktop GUI
+
+A prebuilt Linux AppImage is published on the project's **[GitHub Releases page](../../releases/latest)**. You do not need to install Qt or build the GUI yourself.
+
+1. Open the [latest release](../../releases/latest).
+2. Download the `RISC-V_Assembly_Optimizer-x86_64.AppImage` file from the release assets.
+3. Open a terminal in the download directory and run:
+
+   ```bash
+   chmod +x RISC-V_Assembly_Optimizer-x86_64.AppImage
+   ./RISC-V_Assembly_Optimizer-x86_64.AppImage [file.s]
+   ```
+
+The optional `file.s` argument opens an assembly file when the GUI starts. For building the CLI, GUI, or AppImage from source, see [Install.md](Install.md).
+
 ## Examples
 
 A sample input is provided in `examples/input/`:
@@ -142,5 +158,22 @@ This project is licensed under the MIT License; see [LICENSE](LICENSE). The bund
 
 ## Authors
 
-- [B.V.Dhanush](https://github.com/B-V-Dhanush-07)
+- [B.V. Dhanush](https://github.com/B-V-Dhanush-07)
 - [V Madhu Srujan Sarvajith](https://github.com/vmss2727)
+
+---
+
+<p align="center">
+  <a href="../../" title="View the ASMOPT GitHub repository">
+    <img src="https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png" alt="GitHub Octocat — project repository" width="52">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://asmopt.onrender.com/" title="Open the ASMOPT web application">
+    <img src="https://img.shields.io/badge/Website-Open%20ASMOPT-2563EB?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Open the ASMOPT web application">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://asmopt.onrender.com/#/docs" title="Read the online documentation">
+    <img src="https://img.shields.io/badge/Docs-Online%20Documentation-475569?style=for-the-badge&logo=readthedocs&logoColor=white" alt="ASMOPT online documentation">
+  </a>
+</p>
+<p align="center"><sub>RISC-V Assembly Optimizer · C++20 · Qt · Web</sub></p>
